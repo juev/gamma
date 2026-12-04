@@ -92,7 +92,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			return err
 		}
 	}
-	if _, err := fmt.Fprintln(out, "Use /build or /plan to change mode, /model to switch models, or /quit to exit. Ctrl+C cancels a turn."); err != nil {
+	if _, err := fmt.Fprintln(out, "Use /build or /plan to change mode, /model to switch models, /compact to summarize older turns, or /quit to exit. Ctrl+C cancels a turn."); err != nil {
 		return err
 	}
 	ctx, stop := context.WithCancel(ctx)
@@ -126,6 +126,22 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			continue
 		case "/quit":
 			return nil
+		case "/compact":
+			compactCtx, stop := interruptContext(ctx, interrupts)
+			changed, err := branch.compact(compactCtx, current, "", connect, stderr)
+			stop()
+			if err != nil {
+				fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
+				continue
+			}
+			status := "No older turns to compact."
+			if changed {
+				status = "Context compacted. Full history is still saved."
+			}
+			if _, err := fmt.Fprintln(out, status); err != nil {
+				return err
+			}
+			continue
 		case "/build", "/plan":
 			mode := agent.Mode(prompt[1:])
 			if current.Mode != mode {
@@ -185,8 +201,8 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 				return interactiveApproval(ctx, action, lines, out)
 			},
 		}
-		req := agent.Request{Prompt: prompt, Previous: branch.previous}
-		err = runInteractiveTurn(ctx, interrupts, branch, current, opts, req, provider, out, stderr)
+		req := agent.Request{Prompt: prompt}
+		err = runInteractiveTurn(ctx, interrupts, &branch, current, opts, req, provider, connect, out, stderr)
 		provider = nil
 		if err != nil {
 			fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
@@ -249,8 +265,7 @@ func readInteractiveLines(ctx context.Context, in io.Reader) <-chan inputLine {
 	return lines
 }
 
-func runInteractiveTurn(ctx context.Context, interrupts <-chan os.Signal, branch savedBranch, current savedTurn,
-	opts agent.Options, req agent.Request, provider agent.Provider, out, stderr io.Writer) error {
+func interruptContext(ctx context.Context, interrupts <-chan os.Signal) (context.Context, func()) {
 	turnCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	go func() {
@@ -261,10 +276,19 @@ func runInteractiveTurn(ctx context.Context, interrupts <-chan os.Signal, branch
 		case <-turnCtx.Done():
 		}
 	}()
-	defer func() {
+	return turnCtx, func() {
 		cancel()
 		<-stopped
-	}()
+	}
+}
+
+func runInteractiveTurn(ctx context.Context, interrupts <-chan os.Signal, branch *savedBranch, current savedTurn,
+	opts agent.Options, req agent.Request, provider agent.Provider, connect providerFactory, out, stderr io.Writer) error {
+	turnCtx, stop := interruptContext(ctx, interrupts)
+	defer stop()
+	if err := branch.prepareContext(turnCtx, &req, current, connect, stderr); err != nil {
+		return err
+	}
 	return branch.run(turnCtx, current, opts, req, provider, func(event agent.Event) error {
 		switch event.Type {
 		case "text":

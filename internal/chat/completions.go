@@ -94,9 +94,12 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 		Stream    bool      `json:"stream"`
 		Tools     []tool    `json:"tools,omitempty"`
 		MaxTokens int       `json:"max_tokens"`
-	}{p.model, p.messages, true, tools, 2048})
+	}{p.model, p.messages, true, tools, agent.MaxOutputTokens})
 	if err != nil {
 		return errors.New("Chat Completions: could not encode request")
+	}
+	if err := turn.CheckContextSize(len(body)); err != nil {
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(body))
 	if err != nil {

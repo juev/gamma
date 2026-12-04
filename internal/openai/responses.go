@@ -99,11 +99,14 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 		MaxOutputTokens int               `json:"max_output_tokens"`
 	}{
 		Model: p.model, Input: p.input, Stream: true, Store: false,
-		Include: []string{"reasoning.encrypted_content"}, MaxOutputTokens: 2048,
+		Include: []string{"reasoning.encrypted_content"}, MaxOutputTokens: agent.MaxOutputTokens,
 		Tools: tools,
 	})
 	if err != nil {
 		return errors.New("Responses: could not encode request")
+	}
+	if err := turn.CheckContextSize(len(body)); err != nil {
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(body))
 	if err != nil {

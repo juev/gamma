@@ -94,9 +94,12 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 		Stream    bool      `json:"stream"`
 		MaxTokens int       `json:"max_tokens"`
 		Tools     []tool    `json:"tools,omitempty"`
-	}{p.model, p.messages, true, 2048, tools})
+	}{p.model, p.messages, true, agent.MaxOutputTokens, tools})
 	if err != nil {
 		return errors.New("Messages: could not encode request")
+	}
+	if err := turn.CheckContextSize(len(body)); err != nil {
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
