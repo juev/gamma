@@ -113,7 +113,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		defer branch.writer.Close()
 		current = branch.last
 		current.Prompt = req.Prompt
-		req.Previous = branch.previous
 		for _, warning := range branch.unknown {
 			fmt.Fprintln(stderr, "gamma:", warning)
 		}
@@ -154,8 +153,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	opts := agent.Options{Workdir: workdir, Mode: current.Mode, Web: web, Permissions: permissions, HostedWebSearch: *hostedWeb}
 	if branch.writer != nil {
 		opts.Workdir = branch.meta.Workdir
+		if err := branch.prepareContext(ctx, &req, current, selectProvider, stderr); err != nil {
+			return err
+		}
 		return branch.run(ctx, current, opts, req, provider, emit, stderr, *save)
 	}
+	req.ContextWindow = current.window
 	return agent.Run(ctx, opts, req, provider, emit)
 }
 

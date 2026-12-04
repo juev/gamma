@@ -15,6 +15,17 @@ type Request struct {
 	History         []Event
 	Tools           []ToolSpec
 	HostedWebSearch bool
+	ContextWindow   int
+}
+
+const MaxOutputTokens = 2048
+
+func (r Request) CheckContextSize(wireBytes int) error {
+	// shortcut: use serialized bytes plus a fixed framing reserve, not provider-specific token accounting.
+	if r.ContextWindow > 0 && wireBytes > r.ContextWindow-MaxOutputTokens-1024 {
+		return errors.New("provider request exceeds the configured context budget")
+	}
+	return nil
 }
 
 type Message struct {

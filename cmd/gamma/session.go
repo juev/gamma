@@ -20,6 +20,7 @@ type savedTurn struct {
 	Model     string     `json:"model,omitempty"`
 	Mode      agent.Mode `json:"mode"`
 	Recipient string     `json:"recipient,omitempty"`
+	window    int
 }
 
 func (t savedTurn) recipientKey() string {
@@ -37,6 +38,9 @@ type savedBranch struct {
 	last       savedTurn
 	recipients map[string]bool
 	previous   []agent.Message
+	cuts       []contextCut
+	exchanges  map[int]agent.Message
+	summary    compaction
 	unknown    []string
 }
 
@@ -83,16 +87,17 @@ func (s *savedBranch) reload() error {
 		return err
 	}
 	s.last, s.previous, s.unknown = savedTurn{}, nil, nil
+	s.cuts, s.exchanges, s.summary = nil, make(map[int]agent.Message), compaction{}
 	s.recipients = make(map[string]bool)
 	return s.restore(entries)
 }
 
 func (s *savedBranch) restore(entries []session.HistoryEntry) error {
-	pending := make(map[string]string)
+	pending := make(map[string]agent.ToolCall)
 	refused := make(map[string]string)
 	finish := func() {
-		for id, name := range pending {
-			s.unknown = append(s.unknown, fmt.Sprintf("outcome unknown for %s (%s); not replayed", name, id))
+		for id, call := range pending {
+			s.unknown = append(s.unknown, fmt.Sprintf("outcome unknown for %s (%s); not replayed", call.Name, id))
 		}
 		clear(pending)
 		clear(refused)
@@ -130,7 +135,7 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 			if err := json.Unmarshal(entry.Data, &call); err != nil {
 				return fmt.Errorf("decode saved tool call: %w", err)
 			}
-			pending[call.ID] = call.Name
+			pending[call.ID] = call
 		case "permission_decision":
 			var decision agent.PermissionDecision
 			if err := json.Unmarshal(entry.Data, &decision); err != nil {
@@ -144,7 +149,8 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 			if err := json.Unmarshal(entry.Data, &result); err != nil {
 				return fmt.Errorf("decode saved tool result: %w", err)
 			}
-			name, ok := pending[result.ID]
+			call, matched := pending[result.ID]
+			name, ok := call.Name, matched
 			if !ok {
 				name, ok = refused[result.ID]
 			}
@@ -157,9 +163,24 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 			if result.Error != "" {
 				outcome = "Error: " + result.Error
 			}
+			if matched {
+				pair, err := json.Marshal(struct {
+					Call   agent.ToolCall   `json:"call"`
+					Result agent.ToolResult `json:"result"`
+				}{call, result})
+				if err != nil {
+					return fmt.Errorf("encode saved tool exchange: %w", err)
+				}
+				s.exchanges[len(s.previous)] = agent.Message{Role: "assistant", Content: "Earlier tool call and result (not a new invocation):\n" + string(pair)}
+			}
 			s.previous = append(s.previous, agent.Message{Role: "assistant", Content: fmt.Sprintf("Tool %s returned:\n%s", name, outcome)})
 		case "turn_end":
 			finish()
+			s.cuts = append(s.cuts, contextCut{contextPoint{entry.BranchID, entry.ID}, len(s.previous)})
+		case compactionKind:
+			if err := s.restoreCompaction(entry.Data); err != nil {
+				return err
+			}
 		case "hosted_web_search":
 			// Observational metadata, not additional model history.
 		default:
@@ -282,11 +303,25 @@ func runSession(args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	}
-	for i := len(history) - 1; i >= 0; i-- {
-		entry := history[i]
-		if entry.Kind == "turn_end" && entry.BranchID == source {
-			return printFork(store, meta.ID, source, entry.ID, stdout)
+	var point uint64
+	active := false
+	for _, entry := range history {
+		switch entry.Kind {
+		case "turn_start":
+			active = true
+		case "turn_end":
+			active = false
+			if entry.BranchID == source {
+				point = entry.ID
+			}
+		case compactionKind:
+			if !active && entry.BranchID == source {
+				point = entry.ID
+			}
 		}
+	}
+	if point != 0 {
+		return printFork(store, meta.ID, source, point, stdout)
 	}
 	return errors.New("session branch has no completed turn to fork")
 }

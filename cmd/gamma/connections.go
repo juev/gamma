@@ -19,10 +19,11 @@ import (
 )
 
 type connection struct {
-	BaseURL  string `json:"base_url"`
-	Model    string `json:"model"`
-	KeyEnv   string `json:"key_env,omitempty"`
-	TextOnly bool   `json:"text_only,omitempty"`
+	BaseURL        string         `json:"base_url"`
+	Model          string         `json:"model"`
+	KeyEnv         string         `json:"key_env,omitempty"`
+	TextOnly       bool           `json:"text_only,omitempty"`
+	ContextWindows map[string]int `json:"context_windows,omitempty"`
 }
 
 var connectionName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
@@ -36,6 +37,7 @@ func connectSelection(current *savedTurn, existing bool, builtin providerFactory
 		switch current.Provider {
 		case "echo", "git-demo", "openai", "deepseek", "anthropic":
 			p, err := builtin(current.Provider, current.Model)
+			current.window = builtinContextWindow(current.Provider, current.Model)
 			return p, builtinDestination(current.Provider), err
 		}
 	}
@@ -73,8 +75,21 @@ func connectSelection(current *savedTurn, existing bool, builtin providerFactory
 			return nil, "", err
 		}
 	}
-	current.Model, current.Recipient = model, recipient
+	current.Model, current.Recipient, current.window = model, recipient, conf.ContextWindows[model]
+	if current.window != 0 && current.window < 8192 {
+		return nil, "", errors.New("model context window must be at least 8192 or omitted")
+	}
 	return chat.New(endpoint, model, key, conf.TextOnly), endpoint, nil
+}
+
+func builtinContextWindow(provider, model string) int {
+	if provider == "deepseek" && (model == "deepseek-flash" || model == "deepseek-v4-pro") {
+		return 1000000
+	}
+	if provider == "openai" && (model == "gpt-6.2-astra" || model == "gpt-5.4") {
+		return 922000 // Use the documented Astra input limit as a ceiling for both.
+	}
+	return 0
 }
 
 func builtinDestination(name string) string {

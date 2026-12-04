@@ -78,6 +78,8 @@ A saved branch records its selected model and a recipient fingerprint, not its k
 
 In the interactive client, use `/model MODEL` on the same connection or `/model CONNECTION MODEL` to choose a different connection. Before sending existing history to a new recipient, Gamma shows the destination and asks for `yes`. Declining or supplying no answer leaves the selection unchanged. The new selection is saved on the branch and used by both clients on resume.
 
+Use `/compact` to summarize older turns on the current connection. Full history remains in `gamma session history`. Gamma also compacts before the next turn when its projected context exceeds the selected model's local budget, including after switching to a smaller model. For named connections, set `"context_windows": {"YOUR_MODEL": 32768}` in the connection entry to enable this per model. The budget uses serialized bytes plus framing and output reserves as a conservative estimate, not the provider's tokenizer. If a recent turn or a single source turn cannot fit, Gamma reports the limit rather than silently trimming it. Summary requests may be billable and never advertise tools.
+
 ### Save and resume a CLI session
 
 `gamma run` saves no history unless you ask it to. Start a saved session with `--save` and use the ID printed on stderr to continue:
@@ -91,7 +93,7 @@ Resuming uses the saved provider, model, mode, and working directory. Supply the
 
 ### Branch session history
 
-Inspect the session history, fork from the latest completed turn, and continue the new branch:
+Inspect the session history, fork from the latest completed turn or subsequent compaction checkpoint, and continue the new branch:
 
 ```sh
 ./gamma session history SESSION_ID
@@ -99,7 +101,7 @@ BRANCH_ID=$(./gamma session fork SESSION_ID)
 ./gamma run --resume SESSION_ID --branch "$BRANCH_ID" 'Explore another approach'
 ```
 
-`session history` emits JSONL with each entry's `branch_id` and `id`. Use `session fork --branch BRANCH_ID --at ENTRY_ID SESSION_ID` to fork from a specific record in that journal. A fork shares the saved history through that record and does not copy the working directory.
+`session history` emits JSONL with each entry's `branch_id` and `id`. Use `session fork --branch BRANCH_ID --at ENTRY_ID SESSION_ID` to fork from a specific record in that journal. A fork shares the saved history through that record and does not copy the working directory. Forking before a compaction checkpoint retains the original model context.
 
 Run `go test ./...` with Git installed. Tests use only temporary repositories and a local HTTP fixture; CI runs them with loopback as the only network interface.
 
