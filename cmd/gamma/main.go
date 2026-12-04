@@ -40,11 +40,17 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider agent.Provider) error {
+	if len(args) > 0 && args[0] == "auth" {
+		if len(args) != 2 || args[1] != "openrouter" {
+			return errors.New("usage: gamma auth openrouter")
+		}
+		return signInOpenRouter(ctx, stdout)
+	}
 	if len(args) > 0 && args[0] == "session" {
 		return runSession(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "run" {
-		return errors.New("usage: gamma run [options] <prompt> or gamma session <history|fork>")
+		return errors.New("usage: gamma run [options] <prompt>, gamma session <history|fork>, or gamma auth openrouter")
 	}
 	flags := flag.NewFlagSet("gamma run", flag.ContinueOnError)
 	flags.SetOutput(stderr)
