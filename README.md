@@ -4,7 +4,7 @@ Gamma is a local, open-source coding agent harness for macOS and Linux, designed
 
 Use Plan to read code, inspect Git history, and look up documentation. Switch to Build in the same session when you're ready to edit files or run commands. Gamma is designed to work with multiple model providers, including custom OpenAI-compatible endpoints, and to load MCP tools and binary plugins without rebuilding.
 
-**Status:** The first headless slice runs with deterministic offline providers. There is no release or live model connection yet. See the [v1 specifications](docs/spec/README.md) for the rest of the planned behavior.
+**Status:** The headless CLI supports deterministic offline providers and the OpenAI Responses API. There is no release yet. See the [v1 specifications](docs/spec/README.md) for the rest of the planned behavior.
 
 ## Run from source
 
@@ -22,7 +22,15 @@ With `git` on `PATH`, try the offline Git demo from the current directory or sel
 ./gamma run --json --provider git-demo --repo /path/to/repository 'What changed?'
 ```
 
-Plain output streams text; `--json` streams newline-delimited `text`, `tool_call_start`, and `tool_call_result` events. Neither provider needs network access or API keys. `git_status` takes no model-supplied arguments, does not refresh the index on disk, and ignores changes inside submodules. It skips user and system Git config and refuses repository clean/process filters rather than running them. This is not an OS sandbox: use an isolated environment for untrusted repositories whose files or configuration can change concurrently.
+Plain output streams text; `--json` streams newline-delimited `text`, `tool_call_start`, and `tool_call_result` events. The offline providers need neither network access nor API keys. `git_status` takes no model-supplied arguments, does not refresh the index on disk, and ignores changes inside submodules. It skips user and system Git config and refuses repository clean/process filters rather than running them. This is not an OS sandbox: use an isolated environment for untrusted repositories whose files or configuration can change concurrently.
+
+To use OpenAI, supply `OPENAI_API_KEY` in the environment and select a Responses API model with function calling enabled:
+
+```sh
+./gamma run --provider openai --model YOUR_MODEL --repo /path/to/repository 'Call git_status and tell me which files changed.'
+```
+
+This sends the prompt and any tool result (including file names) to `api.openai.com`. Gamma requests `store: false`; this does not override OpenAI's abuse-monitoring retention settings. The offline providers never use the key. GitHub Actions does not need it.
 
 Run the offline tests with `go test ./...` (installed Git required).
 

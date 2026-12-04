@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/juev/gamma/internal/agent"
+	"github.com/juev/gamma/internal/openai"
 )
 
 func main() {
@@ -28,7 +29,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	flags.SetOutput(stderr)
 	jsonOutput := flags.Bool("json", false, "stream newline-delimited JSON events")
 	repo := flags.String("repo", ".", "Git working directory")
-	providerName := flags.String("provider", "echo", "offline provider: echo or git-demo")
+	providerName := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
+	model := flags.String("model", "", "model for the OpenAI provider")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -47,6 +49,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			provider = echoProvider{}
 		case "git-demo":
 			provider = gitDemoProvider{}
+		case "openai":
+			if strings.TrimSpace(*model) == "" {
+				return errors.New("openai requires --model")
+			}
+			key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+			if key == "" {
+				return errors.New("openai requires OPENAI_API_KEY")
+			}
+			provider = openai.New(openai.Endpoint, *model, key)
 		default:
 			return fmt.Errorf("unknown provider %q", *providerName)
 		}
