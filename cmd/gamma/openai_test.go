@@ -31,17 +31,35 @@ func TestOpenAIStreamsAndReturnsGitResult(t *testing.T) {
 			return
 		}
 		var req struct {
-			Model   string
-			Input   []json.RawMessage
-			Stream  bool
-			Store   *bool
-			Tools   []json.RawMessage
+			Model  string
+			Input  []json.RawMessage
+			Stream bool
+			Store  *bool
+			Tools  []struct {
+				Name, Type string
+				Strict     bool
+			}
 			Include []string
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "fixture-model" || !req.Stream || req.Store == nil || *req.Store || len(req.Tools) != 1 || !strings.Contains(string(req.Tools[0]), `"name":"git_status"`) || !reflect.DeepEqual(req.Include, []string{"reasoning.encrypted_content"}) {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "fixture-model" || !req.Stream || req.Store == nil || *req.Store || !reflect.DeepEqual(req.Include, []string{"reasoning.encrypted_content"}) {
 			t.Errorf("unexpected request: %+v (%v)", req, err)
 			http.Error(w, "bad request", 400)
 			return
+		}
+		names := make(map[string]bool)
+		for _, tool := range req.Tools {
+			names[tool.Name] = true
+			if tool.Type != "function" || !tool.Strict {
+				t.Errorf("unexpected tool definition: %+v", tool)
+			}
+		}
+		for _, name := range []string{"git_status", "read_file", "find_files", "search_text", "git_diff", "git_log", "git_show", "git_blame"} {
+			if !names[name] {
+				t.Errorf("Plan request missing tool %q", name)
+			}
+		}
+		if names["shell"] {
+			t.Error("Plan advertised shell")
 		}
 		calls <- req.Input
 		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")

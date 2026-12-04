@@ -1,12 +1,13 @@
 # Tools and Permissions
 
-Status: the shared core enforces mode, scope, and permission rules for headless `git_status`. Other tools and interactive clients remain target behavior.
+Status: headless Plan supports project file inspection and the Git tools in T2. The shared core enforces mode, scope, and permissions. Web tools, Build actions, and interactive clients remain target behavior.
 Source: agreed decisions on Plan/Build, approvals, and container execution.
 
 ## Plan and Build
 
 - **T1.** In Plan the agent reads files, searches by name or content, inspects Git history, searches and reads web pages, and asks questions. The plan stays in the conversation. Project edits, arbitrary `shell`, and third-party tools are unavailable by default. The user confirms a switch to Build without leaving the session.
 - **T2.** Git tools are `git_status`, `git_diff`, `git_log`, `git_show`, and `git_blame`. The core builds arguments for the specific operation and invokes the installed `git` directly. The model supplies structured inputs such as a revision, path, line range, or result limit. Inspection must not update the index or run a pager, external diff, textconv, or other executable helpers. Arbitrary subcommands, flags, and invalid inputs are rejected.
+- **T2a.** `read_file` reads numbered lines from a project-relative text file. `find_files` and `search_text` match literal text in names and contents, respectively. Searches skip `.git` and do not follow symlinks. Reads reject links that escape the working directory. Results are bounded and indicate truncation. Git path filters are literal; `git_blame` reads a committed file (HEAD by default), while `git_diff` reads unstaged changes by default or staged changes on request.
 - **T3.** `web_search` finds pages when the URL is unknown. `web_fetch` reads a page with size and time limits. It does not expose a general HTTP client with request bodies or user credentials. Page content is data for analysis.
 - **T4.** Build exposes editing and `shell` for builds, tests, and project scripts. Running a test to check a hypothesis also requires switching to Build.
 

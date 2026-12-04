@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -75,6 +76,42 @@ var builtins = []tool{
 			return gitStatus(ctx, repo)
 		},
 	},
+	readOnlyTool("read_file", "Read numbered lines from a project-relative path. Null start_line and end_line select the first 200 lines.",
+		`{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":["integer","null"]},"end_line":{"type":["integer","null"]}},"required":["path","start_line","end_line"],"additionalProperties":false}`, readFile),
+	readOnlyTool("find_files", "Find regular files whose names contain a literal query. Null limit uses 30 results.",
+		searchSchema, findFiles),
+	readOnlyTool("search_text", "Find lines containing a literal query in project text files. Null limit uses 30 results.",
+		searchSchema, searchText),
+	readOnlyTool("git_diff", "Show working-tree changes, or staged changes when staged is true. Null path selects all files.",
+		`{"type":"object","properties":{"path":{"type":["string","null"]},"staged":{"type":["boolean","null"]}},"required":["path","staged"],"additionalProperties":false}`, gitDiff),
+	readOnlyTool("git_log", "List commits starting at a revision (null means HEAD). Null path selects all files; null limit uses 30 results.",
+		`{"type":"object","properties":{"path":{"type":["string","null"]},"revision":{"type":["string","null"]},"limit":{"type":["integer","null"]}},"required":["path","revision","limit"],"additionalProperties":false}`, gitLog),
+	readOnlyTool("git_show", "Show a commit and its patch. Null path selects all files.",
+		`{"type":"object","properties":{"path":{"type":["string","null"]},"revision":{"type":"string"}},"required":["path","revision"],"additionalProperties":false}`, gitShow),
+	readOnlyTool("git_blame", "Identify commits for lines in a committed file. Null revision means HEAD; null line bounds select the first 200 lines.",
+		`{"type":"object","properties":{"path":{"type":"string"},"revision":{"type":["string","null"]},"start_line":{"type":["integer","null"]},"end_line":{"type":["integer","null"]}},"required":["path","revision","start_line","end_line"],"additionalProperties":false}`, gitBlame),
+}
+
+const searchSchema = `{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":["integer","null"]}},"required":["query","limit"],"additionalProperties":false}`
+
+func readOnlyTool[A any](name, description, schema string, run func(context.Context, string, A) (string, error)) tool {
+	return tool{
+		spec:       ToolSpec{Name: name, Description: description, Parameters: schema},
+		permission: Allow,
+		run: func(ctx context.Context, repo string, call ToolCall) (string, error) {
+			raw, err := json.Marshal(call.Args)
+			if err != nil {
+				return "", fmt.Errorf("%s: invalid arguments: %w", name, err)
+			}
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			var args A
+			if err := decoder.Decode(&args); err != nil {
+				return "", fmt.Errorf("%s: invalid arguments: %w", name, err)
+			}
+			return run(ctx, repo, args)
+		},
+	}
 }
 
 func (o Options) available(t tool) string {
