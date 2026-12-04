@@ -1,6 +1,6 @@
 # Sessions and Context
 
-Status: the storage layout and per-branch writer lock are implemented. CLI persistence, resuming, history forks, and compaction remain target behavior.
+Status: the storage layout, per-branch writer lock, and headless save and resume are implemented. History forks, interactive sessions, and compaction remain target behavior.
 Source: agreed decisions on storage, concurrent writes, and context compaction.
 
 ## Storage and branches
@@ -14,6 +14,7 @@ Source: agreed decisions on storage, concurrent writes, and context compaction.
 
 - **S5.** An incomplete final line after a crash does not make earlier events unreadable. The core records the start of a tool call before executing it. If recovery finds a start without a result, Gamma reports an unknown outcome and does not retry automatically.
 - **S6.** Resuming restores history, the selected model, and mode. Files may have changed in the meantime, so saved content is not treated as the current repository state.
+- **S6a.** Interactive sessions save history automatically. Headless `gamma run` saves only with `--save` or when resuming an existing session. `--save` reports the ID on stderr, and `--resume <id>` uses the saved provider, model, and working directory. Credentials are resolved on each launch and do not go into the journal.
 - **S7.** Gamma compacts context before it exceeds the model's window, including when switching to a smaller window. Users can run `/compact`. Full history stays on disk. A summary references the events it covers and applies to requests on that branch. Recent turns remain intact. Tool calls stay paired with their results.
 - **S8.** By default the current connection's model creates the summary. Gamma does not send history to another recipient for compaction without consent. On failure it preserves the source events and surfaces the error without silently dropping context.
 

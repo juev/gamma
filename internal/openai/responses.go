@@ -40,14 +40,16 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 	}
 	p.steps++
 	if p.input == nil {
-		user, err := json.Marshal(struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		}{"user", turn.Prompt})
-		if err != nil {
-			return err
+		messages := make([]agent.Message, 0, len(turn.Previous)+1)
+		messages = append(messages, turn.Previous...)
+		messages = append(messages, agent.Message{Role: "user", Content: turn.Prompt})
+		for _, message := range messages {
+			raw, err := json.Marshal(message)
+			if err != nil {
+				return err
+			}
+			p.input = append(p.input, raw)
 		}
-		p.input = append(p.input, user)
 	}
 	for _, event := range turn.History[p.historyOffset:] {
 		if event.Result == nil {

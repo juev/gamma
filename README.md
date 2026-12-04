@@ -34,6 +34,17 @@ This sends the prompt and any tool result (including file names) to `api.openai.
 
 Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or Git command and exits with status 130 without starting another model step.
 
+### Save and resume a CLI session
+
+`gamma run` saves no history unless you ask it to. Start a saved session with `--save` and use the ID printed on stderr to continue:
+
+```sh
+./gamma run --save 'First prompt'
+./gamma run --resume SESSION_ID 'Follow-up prompt'
+```
+
+Resuming uses the saved provider, model, and working directory. Supply the provider's credentials again if needed. If a stopped turn left a tool call without a result, Gamma reports it on stderr and does not replay the call. JSON output on stdout keeps the same event format.
+
 Run `go test ./...` with Git installed. Tests use only temporary repositories and a local HTTP fixture; CI runs them with loopback as the only network interface.
 
 ## License
