@@ -49,7 +49,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	flags.SetOutput(stderr)
 	jsonOutput := flags.Bool("json", false, "stream newline-delimited JSON events")
 	repo := flags.String("repo", ".", "Git working directory")
-	providerName := flags.String("provider", "echo", "provider: echo, git-demo, openai, or deepseek")
+	providerName := flags.String("provider", "echo", "built-in provider or named connection")
 	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
 	mode := flags.String("mode", string(agent.Plan), "mode for a new session: plan or build")
@@ -103,7 +103,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			return err
 		}
 		defer branch.writer.Close()
-		current.Provider, current.Model, current.Mode = branch.last.Provider, branch.last.Model, branch.last.Mode
+		current = branch.last
+		current.Prompt = req.Prompt
 		req.Previous = branch.previous
 		for _, warning := range branch.unknown {
 			fmt.Fprintln(stderr, "gamma:", warning)
@@ -111,7 +112,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	}
 	if provider == nil {
 		var err error
-		provider, err = selectProvider(current.Provider, current.Model)
+		provider, err = connectSelection(&current, *resume != "", selectProvider, stderr)
 		if err != nil {
 			return err
 		}

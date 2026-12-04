@@ -48,6 +48,21 @@ Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or 
 
 In Plan, `web_search` sends its query to Mwmbl and `web_fetch` reads a public URL directly. Neither requires a key. With `--web-backend deepseek`, the standalone DeepSeek APIs receive the query or URL instead. This requires `DEEPSEEK_API_KEY`, and successful requests can incur charges. The selection applies to the current launch.
 
+### Named Chat Completions connections
+
+Define connections in `gamma/connections.json` under `$XDG_CONFIG_HOME` (or the OS user configuration directory when unset). Gamma does not discover connections in project files. For example:
+
+```json
+{
+  "local": {"base_url": "http://127.0.0.1:11434/v1", "model": "YOUR_MODEL"},
+  "remote": {"base_url": "https://example.com/v1", "model": "YOUR_MODEL", "key_env": "GAMMA_KEY_REMOTE"}
+}
+```
+
+Select the name with `gamma run --provider local '…'` or `gamma --provider local`. `--model` overrides the configured default when starting a new session. Only the process environment supplies the optional key; use a separate `GAMMA_KEY_` variable for each keyed connection. Gamma never substitutes a built-in provider's key. Set `"text_only": true` for a model that can stream but cannot call tools. Endpoints must stream the Chat Completions protocol including `[DONE]`; plain HTTP is limited to literal loopback IPs and redirects are not followed.
+
+A saved branch records its selected model and a recipient fingerprint, not its key. A changed endpoint under the same name cannot receive an existing branch's history by resuming it. Restore the original configuration or start a new session.
+
 ### Save and resume a CLI session
 
 `gamma run` saves no history unless you ask it to. Start a saved session with `--save` and use the ID printed on stderr to continue:

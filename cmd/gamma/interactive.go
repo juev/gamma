@@ -22,7 +22,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 	flags := flag.NewFlagSet("gamma", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	repo := flags.String("repo", ".", "project working directory")
-	name := flags.String("provider", "echo", "provider: echo, git-demo, openai, or deepseek")
+	name := flags.String("provider", "echo", "built-in provider or named connection")
 	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
 	permissions := make(permissions)
@@ -67,7 +67,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 		defer branch.writer.Close()
 		current = branch.last
 	}
-	provider, err := connect(current.Provider, current.Model)
+	provider, err := connectSelection(&current, *resume != "", connect, stderr)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			continue
 		}
 		if provider == nil {
-			provider, err = connect(current.Provider, current.Model)
+			provider, err = connectSelection(&current, true, connect, stderr)
 			if err != nil {
 				return err
 			}

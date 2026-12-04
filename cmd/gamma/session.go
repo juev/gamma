@@ -15,10 +15,11 @@ import (
 )
 
 type savedTurn struct {
-	Prompt   string     `json:"prompt"`
-	Provider string     `json:"provider"`
-	Model    string     `json:"model,omitempty"`
-	Mode     agent.Mode `json:"mode"`
+	Prompt    string     `json:"prompt"`
+	Provider  string     `json:"provider"`
+	Model     string     `json:"model,omitempty"`
+	Mode      agent.Mode `json:"mode"`
+	Recipient string     `json:"recipient,omitempty"`
 }
 
 type savedBranch struct {
