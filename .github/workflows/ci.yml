@@ -20,6 +20,7 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
+      - run: go mod download
       - name: Test with loopback only and no credentials
         shell: bash
         run: |
@@ -29,6 +30,6 @@ jobs:
             test "$(ip -o link show | wc -l)" -eq 1
             exec setpriv --reuid "$1" --regid "$2" --clear-groups \
               env -i PATH="$3" HOME="$4" GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
-              go test -race -count=1 -v ./...
-          ' offline "$(id -u)" "$(id -g)" "$PATH" "$RUNNER_TEMP/gamma-home"
+              GOMODCACHE="$5" go test -race -count=1 -v ./...
+          ' offline "$(id -u)" "$(id -g)" "$PATH" "$RUNNER_TEMP/gamma-home" "$(go env GOMODCACHE)"
       - run: go vet ./...

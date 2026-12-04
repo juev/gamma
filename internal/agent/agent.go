@@ -47,7 +47,8 @@ type Provider interface {
 }
 
 func Run(ctx context.Context, opts Options, req Request, provider Provider, emit func(Event) error) error {
-	return run(ctx, opts, builtins, req, provider, emit)
+	tools := append(slices.Clone(builtins), newWebTools(opts.Web)...)
+	return run(ctx, opts, tools, req, provider, emit)
 }
 
 func run(ctx context.Context, opts Options, tools []tool, req Request, provider Provider, emit func(Event) error) error {

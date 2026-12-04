@@ -31,9 +31,10 @@ type ToolSpec struct {
 
 // Action describes one invocation. Approvers receive it by value.
 type Action struct {
-	Tool      string
-	Workdir   string
-	Arguments string // JSON object
+	Tool        string
+	Workdir     string
+	Arguments   string // JSON object
+	Destination string
 }
 
 type PermissionDecision struct {
@@ -50,15 +51,17 @@ type Options struct {
 	// Scope limits the available tool names. A nil scope does not restrict them.
 	Scope       map[string]bool
 	Permissions map[string]Permission
+	Web         WebOptions
 	// Approve must honor context cancellation. A nil callback cannot approve.
 	Approve func(context.Context, Action) (bool, error)
 }
 
 type tool struct {
-	spec       ToolSpec
-	buildOnly  bool
-	permission Permission
-	run        func(context.Context, string, ToolCall) (string, error)
+	spec        ToolSpec
+	buildOnly   bool
+	permission  Permission
+	destination func(ToolCall) (string, error)
+	run         func(context.Context, string, ToolCall) (string, error)
 }
 
 var builtins = []tool{
@@ -99,19 +102,25 @@ func readOnlyTool[A any](name, description, schema string, run func(context.Cont
 		spec:       ToolSpec{Name: name, Description: description, Parameters: schema},
 		permission: Allow,
 		run: func(ctx context.Context, repo string, call ToolCall) (string, error) {
-			raw, err := json.Marshal(call.Args)
+			args, err := decodeArgs[A](call)
 			if err != nil {
-				return "", fmt.Errorf("%s: invalid arguments: %w", name, err)
-			}
-			decoder := json.NewDecoder(bytes.NewReader(raw))
-			decoder.DisallowUnknownFields()
-			var args A
-			if err := decoder.Decode(&args); err != nil {
 				return "", fmt.Errorf("%s: invalid arguments: %w", name, err)
 			}
 			return run(ctx, repo, args)
 		},
 	}
+}
+
+func decodeArgs[A any](call ToolCall) (A, error) {
+	var args A
+	raw, err := json.Marshal(call.Args)
+	if err != nil {
+		return args, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	err = decoder.Decode(&args)
+	return args, err
 }
 
 func (o Options) available(t tool) string {
@@ -145,7 +154,7 @@ func (o Options) decide(ctx context.Context, t tool, call ToolCall) PermissionDe
 	case Allow:
 		decision.Allowed = true
 	case Ask:
-		decision.Reason = o.ask(ctx, call)
+		decision.Reason = o.ask(ctx, t, call)
 		decision.Allowed = decision.Reason == ""
 	case Deny:
 		decision.Reason = "permission denied"
@@ -155,7 +164,7 @@ func (o Options) decide(ctx context.Context, t tool, call ToolCall) PermissionDe
 	return decision
 }
 
-func (o Options) ask(ctx context.Context, call ToolCall) string {
+func (o Options) ask(ctx context.Context, t tool, call ToolCall) string {
 	if o.Approve == nil {
 		return "approval required, but no approval channel is available"
 	}
@@ -167,7 +176,15 @@ func (o Options) ask(ctx context.Context, call ToolCall) string {
 		}
 		args = string(raw)
 	}
-	approved, err := o.Approve(ctx, Action{Tool: call.Name, Workdir: o.Workdir, Arguments: args})
+	action := Action{Tool: call.Name, Workdir: o.Workdir, Arguments: args}
+	if t.destination != nil {
+		dest, err := t.destination(call)
+		if err != nil {
+			return err.Error()
+		}
+		action.Destination = dest
+	}
+	approved, err := o.Approve(ctx, action)
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err().Error()

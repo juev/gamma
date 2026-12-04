@@ -34,6 +34,8 @@ This sends the prompt and any tool result (including file names) to `api.openai.
 
 Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or Git command and exits with status 130 without starting another model step.
 
+In Plan, `web_search` sends its query to Mwmbl and `web_fetch` reads a public URL directly. Neither requires a key. With `--web-backend deepseek`, the standalone DeepSeek APIs receive the query or URL instead. This requires `DEEPSEEK_API_KEY`, and successful requests can incur charges. The selection applies to the current launch.
+
 ### Save and resume a CLI session
 
 `gamma run` saves no history unless you ask it to. Start a saved session with `--save` and use the ID printed on stderr to continue:
