@@ -160,6 +160,8 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 			s.previous = append(s.previous, agent.Message{Role: "assistant", Content: fmt.Sprintf("Tool %s returned:\n%s", name, outcome)})
 		case "turn_end":
 			finish()
+		case "hosted_web_search":
+			// Observational metadata, not additional model history.
 		default:
 			return fmt.Errorf("unsupported journal entry %q", entry.Kind)
 		}
@@ -208,6 +210,13 @@ func (s savedBranch) run(ctx context.Context, turn savedTurn, opts agent.Options
 			}
 		case "tool_call_result":
 			if _, err := s.writer.Append(event.Type, event.Result); err != nil {
+				return err
+			}
+		case "hosted_web_search":
+			if err := flushText(); err != nil {
+				return err
+			}
+			if _, err := s.writer.Append(event.Type, event.HostedWeb); err != nil {
 				return err
 			}
 		}

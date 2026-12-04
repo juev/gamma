@@ -10,10 +10,11 @@ import (
 )
 
 type Request struct {
-	Prompt   string
-	Previous []Message
-	History  []Event
-	Tools    []ToolSpec
+	Prompt          string
+	Previous        []Message
+	History         []Event
+	Tools           []ToolSpec
+	HostedWebSearch bool
 }
 
 type Message struct {
@@ -27,6 +28,12 @@ type Event struct {
 	Call       *ToolCall           `json:"call,omitempty"`
 	Result     *ToolResult         `json:"result,omitempty"`
 	Permission *PermissionDecision `json:"permission,omitempty"`
+	HostedWeb  *HostedWebActivity  `json:"hosted_web,omitempty"`
+}
+
+type HostedWebActivity struct {
+	Action  string   `json:"action"`
+	Sources []string `json:"sources,omitempty"`
 }
 
 type ToolCall struct {
@@ -76,6 +83,11 @@ func run(ctx context.Context, opts Options, tools []tool, req Request, provider 
 			return fmt.Errorf("unknown permission tool %q", name)
 		}
 	}
+	hosted := opts.HostedWebSearch
+	for _, name := range []string{"web_search", "web_fetch"} {
+		t, ok := catalog[name]
+		hosted = hosted && ok && opts.available(t) == "" && opts.permission(t) == Allow
+	}
 	ids := make(map[string]bool)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -84,6 +96,7 @@ func run(ctx context.Context, opts Options, tools []tool, req Request, provider 
 		var calls []ToolCall
 		step := req
 		step.Tools = slices.Clone(specs)
+		step.HostedWebSearch = hosted
 		err := provider.Stream(ctx, step, func(event Event) error {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -103,6 +116,11 @@ func run(ctx context.Context, opts Options, tools []tool, req Request, provider 
 				snapshot := cloneCall(*call)
 				req.History = append(req.History, Event{Type: event.Type, Call: &snapshot})
 				return nil
+			case "hosted_web_search":
+				if !hosted || event.HostedWeb == nil {
+					return errors.New("provider reported disabled hosted web search")
+				}
+				return emit(Event{Type: event.Type, HostedWeb: event.HostedWeb})
 			default:
 				return errors.New("provider emitted an unsupported event type")
 			}

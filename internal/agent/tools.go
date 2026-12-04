@@ -50,9 +50,10 @@ type Options struct {
 	Workdir string
 	Mode    Mode
 	// Scope limits the available tool names. A nil scope does not restrict them.
-	Scope       map[string]bool
-	Permissions map[string]Permission
-	Web         WebOptions
+	Scope           map[string]bool
+	Permissions     map[string]Permission
+	Web             WebOptions
+	HostedWebSearch bool
 	// Approve must honor context cancellation. A nil callback cannot approve.
 	Approve func(context.Context, Action) (bool, error)
 }
