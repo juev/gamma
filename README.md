@@ -36,6 +36,14 @@ To use OpenAI, supply `OPENAI_API_KEY` in the environment and select a Responses
 
 This sends the prompt and any tool result (including file names) to `api.openai.com`. Gamma requests `store: false`; this does not override OpenAI's abuse-monitoring retention settings. The offline providers never use the key. GitHub Actions does not need it.
 
+To use the same Responses adapter with DeepSeek, supply `DEEPSEEK_API_KEY` instead:
+
+```sh
+./gamma run --provider deepseek --model deepseek-flash --repo /path/to/repository 'Call git_status and tell me which files changed.'
+```
+
+This sends the prompt and tool results to `api.deepseek.com`, without using `OPENAI_API_KEY`. Selecting DeepSeek for model turns does not change the standalone web backend.
+
 Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or Git command and exits with status 130 without starting another model step.
 
 In Plan, `web_search` sends its query to Mwmbl and `web_fetch` reads a public URL directly. Neither requires a key. With `--web-backend deepseek`, the standalone DeepSeek APIs receive the query or URL instead. This requires `DEEPSEEK_API_KEY`, and successful requests can incur charges. The selection applies to the current launch.

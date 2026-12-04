@@ -49,8 +49,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	flags.SetOutput(stderr)
 	jsonOutput := flags.Bool("json", false, "stream newline-delimited JSON events")
 	repo := flags.String("repo", ".", "Git working directory")
-	providerName := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
-	model := flags.String("model", "", "model for the OpenAI provider")
+	providerName := flags.String("provider", "echo", "provider: echo, git-demo, openai, or deepseek")
+	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
 	mode := flags.String("mode", string(agent.Plan), "mode for a new session: plan or build")
 	permissions := make(permissions)
@@ -168,15 +168,19 @@ func selectProvider(name, model string) (agent.Provider, error) {
 		return echoProvider{}, nil
 	case "git-demo":
 		return gitDemoProvider{}, nil
-	case "openai":
+	case "openai", "deepseek":
 		if strings.TrimSpace(model) == "" {
-			return nil, errors.New("openai requires --model")
+			return nil, fmt.Errorf("%s requires --model", name)
 		}
-		key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+		endpoint, keyEnv := openai.Endpoint, "OPENAI_API_KEY"
+		if name == "deepseek" {
+			endpoint, keyEnv = "https://api.deepseek.com/responses", "DEEPSEEK_API_KEY"
+		}
+		key := strings.TrimSpace(os.Getenv(keyEnv))
 		if key == "" {
-			return nil, errors.New("openai requires OPENAI_API_KEY")
+			return nil, fmt.Errorf("%s requires %s", name, keyEnv)
 		}
-		return openai.New(openai.Endpoint, model, key), nil
+		return openai.New(endpoint, model, key), nil
 	default:
 		return nil, fmt.Errorf("unknown provider %q", name)
 	}

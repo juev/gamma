@@ -124,6 +124,25 @@ func TestRunOpenAIRequiresExplicitModelAndKey(t *testing.T) {
 	}
 }
 
+func TestDeepSeekRequiresItsOwnModelConnectionCredential(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "synthetic-openai-key")
+	t.Setenv("DEEPSEEK_API_KEY", "")
+	if _, err := selectProvider("deepseek", "fixture-model"); err == nil || err.Error() != "deepseek requires DEEPSEEK_API_KEY" {
+		t.Fatalf("expected DeepSeek credential refusal, got %v", err)
+	}
+	t.Setenv("DEEPSEEK_API_KEY", "synthetic-deepseek-key")
+	t.Setenv("OPENAI_API_KEY", "")
+	if _, err := selectProvider("deepseek", ""); err == nil || err.Error() != "deepseek requires --model" {
+		t.Fatalf("expected missing model refusal, got %v", err)
+	}
+	if _, err := selectProvider("deepseek", "fixture-model"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := selectProvider("openai", "fixture-model"); err == nil || err.Error() != "openai requires OPENAI_API_KEY" {
+		t.Fatalf("expected OpenAI credential refusal, got %v", err)
+	}
+}
+
 func sse(w io.Writer, event, data string) {
 	_, _ = fmt.Fprintf(w, "event: %s\r\ndata: %s\r\n\r\n", event, data)
 }
