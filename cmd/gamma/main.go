@@ -73,7 +73,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	}
 
 	req := agent.Request{Prompt: flags.Arg(0)}
-	current := savedTurn{Prompt: req.Prompt, Provider: *providerName, Model: *model, Mode: "plan"}
+	current := savedTurn{Prompt: req.Prompt, Provider: *providerName, Model: *model, Mode: agent.Plan}
 	workdir := *repo
 	var branch savedBranch
 	if *resume != "" {
@@ -83,8 +83,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			return err
 		}
 		defer branch.writer.Close()
-		workdir = branch.meta.Workdir
 		current.Provider, current.Model, current.Mode = branch.last.Provider, branch.last.Model, branch.last.Mode
+		if current.Mode == "" {
+			current.Mode = agent.Plan
+		}
 		req.Previous = branch.previous
 		for _, warning := range branch.unknown {
 			fmt.Fprintln(stderr, "gamma:", warning)
@@ -116,10 +118,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		}
 		defer branch.writer.Close()
 	}
+	opts := agent.Options{Workdir: workdir, Mode: current.Mode}
 	if branch.writer != nil {
-		return branch.run(ctx, current, req, provider, emit, stderr, *save)
+		opts.Workdir = branch.meta.Workdir
+		return branch.run(ctx, current, opts, req, provider, emit, stderr, *save)
 	}
-	return agent.Run(ctx, workdir, req, provider, emit)
+	return agent.Run(ctx, opts, req, provider, emit)
 }
 
 func selectProvider(name, model string) (agent.Provider, error) {

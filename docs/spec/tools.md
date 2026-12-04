@@ -1,6 +1,6 @@
 # Tools and Permissions
 
-Status: v1 target contract.
+Status: the shared core enforces mode, scope, and permission rules for headless `git_status`. Other tools and interactive clients remain target behavior.
 Source: agreed decisions on Plan/Build, approvals, and container execution.
 
 ## Plan and Build
@@ -15,6 +15,7 @@ Source: agreed decisions on Plan/Build, approvals, and container execution.
 - **T5.** Before execution, the core checks whether the tool is available in the agent's mode and permission scope, then applies `allow`, `ask`, or `deny`. The same checks apply across TUI, headless, ACP, delegation, and extension calls routed through the core. There is no LLM classifier.
 - **T6.** `allow` runs the action and `deny` blocks it. For `ask`, the client shows the final action, such as the command and working directory or the edit and target path. Approval is for the action shown. If the client cannot get an answer, the action does not run. Arguments changed by a hook do not inherit approval of the previous call.
 - **T7.** Approval cannot expand the mode. Allowing `shell` in Build does not make it available in Plan. A subagent cannot exceed its parent's permission scope.
+- **T7a.** New sessions start in Plan. The core records the permission decision separately from the tool outcome. A refused call has a result explaining the refusal but no execution start. Recovery only reports an unknown outcome for a recorded start without a result.
 
 ## Isolation boundary
 

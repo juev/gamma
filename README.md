@@ -22,7 +22,7 @@ With `git` on `PATH`, try the offline Git demo from the current directory or sel
 ./gamma run --json --provider git-demo --repo /path/to/repository 'What changed?'
 ```
 
-Plain output streams text; `--json` streams newline-delimited `text`, `tool_call_start`, and `tool_call_result` events. The offline providers need neither network access nor API keys. `git_status` takes no model-supplied arguments, does not refresh the index on disk, and ignores changes inside submodules. It skips user and system Git config and refuses repository clean/process filters rather than running them. This is not an OS sandbox: use an isolated environment for untrusted repositories whose files or configuration can change concurrently.
+Plain output streams text. With `--json`, each tool request gets a `permission_decision`. A `tool_call_start` precedes an admitted invocation; `tool_call_result` reports its outcome or explains why the request was refused. The offline providers need neither network access nor API keys. `git_status` takes no model-supplied arguments, does not refresh the index on disk, and ignores changes inside submodules. It skips user and system Git config and refuses repository clean/process filters rather than running them. This is not an OS sandbox: use an isolated environment for untrusted repositories whose files or configuration can change concurrently.
 
 To use OpenAI, supply `OPENAI_API_KEY` in the environment and select a Responses API model with function calling enabled:
 
@@ -43,7 +43,7 @@ Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or 
 ./gamma run --resume SESSION_ID 'Follow-up prompt'
 ```
 
-Resuming uses the saved provider, model, and working directory. Supply the provider's credentials again if needed. If a stopped turn left a tool call without a result, Gamma reports it on stderr and does not replay the call. JSON output on stdout keeps the same event format.
+Resuming uses the saved provider, model, mode, and working directory. Supply the provider's credentials again if needed. If a stopped turn left a tool call without a result, Gamma reports it on stderr and does not replay the call. JSON output on stdout keeps the same event format.
 
 ### Branch session history
 

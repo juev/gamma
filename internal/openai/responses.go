@@ -71,18 +71,32 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 	}
 	p.historyOffset = len(turn.History)
 
+	type functionTool struct {
+		Type        string          `json:"type"`
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		Parameters  json.RawMessage `json:"parameters"`
+		Strict      bool            `json:"strict"`
+	}
+	var tools []functionTool
+	for _, spec := range turn.Tools {
+		tools = append(tools, functionTool{
+			Type: "function", Name: spec.Name, Description: spec.Description,
+			Parameters: json.RawMessage(spec.Parameters), Strict: true,
+		})
+	}
 	body, err := json.Marshal(struct {
 		Model           string            `json:"model"`
 		Input           []json.RawMessage `json:"input"`
 		Stream          bool              `json:"stream"`
 		Store           bool              `json:"store"`
 		Include         []string          `json:"include"`
-		Tools           []json.RawMessage `json:"tools"`
+		Tools           []functionTool    `json:"tools,omitempty"`
 		MaxOutputTokens int               `json:"max_output_tokens"`
 	}{
 		Model: p.model, Input: p.input, Stream: true, Store: false,
 		Include: []string{"reasoning.encrypted_content"}, MaxOutputTokens: 2048,
-		Tools: []json.RawMessage{json.RawMessage(`{"type":"function","name":"git_status","description":"Show the selected repository's working tree status, including changed file names.","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":false},"strict":true}`)},
+		Tools: tools,
 	})
 	if err != nil {
 		return errors.New("OpenAI: could not encode request")

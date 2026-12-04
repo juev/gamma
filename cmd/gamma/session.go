@@ -15,10 +15,10 @@ import (
 )
 
 type savedTurn struct {
-	Prompt   string `json:"prompt"`
-	Provider string `json:"provider"`
-	Model    string `json:"model,omitempty"`
-	Mode     string `json:"mode"`
+	Prompt   string     `json:"prompt"`
+	Provider string     `json:"provider"`
+	Model    string     `json:"model,omitempty"`
+	Mode     agent.Mode `json:"mode"`
 }
 
 type savedBranch struct {
@@ -72,11 +72,13 @@ func openSavedBranch(id, branchID string) (savedBranch, error) {
 
 func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 	pending := make(map[string]string)
+	refused := make(map[string]string)
 	finish := func() {
 		for id, name := range pending {
 			s.unknown = append(s.unknown, fmt.Sprintf("outcome unknown for %s (%s); not replayed", name, id))
 		}
 		clear(pending)
+		clear(refused)
 	}
 	for _, entry := range entries {
 		switch entry.Kind {
@@ -100,6 +102,14 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 				return fmt.Errorf("decode saved tool call: %w", err)
 			}
 			pending[call.ID] = call.Name
+		case "permission_decision":
+			var decision agent.PermissionDecision
+			if err := json.Unmarshal(entry.Data, &decision); err != nil {
+				return fmt.Errorf("decode saved permission decision: %w", err)
+			}
+			if !decision.Allowed {
+				refused[decision.ID] = decision.Tool
+			}
 		case "tool_call_result":
 			var result agent.ToolResult
 			if err := json.Unmarshal(entry.Data, &result); err != nil {
@@ -107,9 +117,13 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 			}
 			name, ok := pending[result.ID]
 			if !ok {
+				name, ok = refused[result.ID]
+			}
+			if !ok {
 				return fmt.Errorf("saved tool result %q has no matching call", result.ID)
 			}
 			delete(pending, result.ID)
+			delete(refused, result.ID)
 			outcome := result.Output
 			if result.Error != "" {
 				outcome = "Error: " + result.Error
@@ -129,7 +143,7 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 	return nil
 }
 
-func (s savedBranch) run(ctx context.Context, turn savedTurn, req agent.Request, provider agent.Provider, emit func(agent.Event) error, stderr io.Writer, announce bool) error {
+func (s savedBranch) run(ctx context.Context, turn savedTurn, opts agent.Options, req agent.Request, provider agent.Provider, emit func(agent.Event) error, stderr io.Writer, announce bool) error {
 	if _, err := s.writer.Append("turn_start", turn); err != nil {
 		return err
 	}
@@ -145,14 +159,18 @@ func (s savedBranch) run(ctx context.Context, turn savedTurn, req agent.Request,
 		text.Reset()
 		return err
 	}
-	err := agent.Run(ctx, s.meta.Workdir, req, provider, func(event agent.Event) error {
+	err := agent.Run(ctx, opts, req, provider, func(event agent.Event) error {
 		switch event.Type {
 		case "text":
 			text.WriteString(event.Text)
-		case "tool_call_start":
+		case "permission_decision":
 			if err := flushText(); err != nil {
 				return err
 			}
+			if _, err := s.writer.Append(event.Type, event.Permission); err != nil {
+				return err
+			}
+		case "tool_call_start":
 			if _, err := s.writer.Append(event.Type, event.Call); err != nil {
 				return err
 			}
