@@ -39,6 +39,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	repo := flags.String("repo", ".", "Git working directory")
 	providerName := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
 	model := flags.String("model", "", "model for the OpenAI provider")
+	save := flags.Bool("save", false, "save this turn to a new session")
+	resume := flags.String("resume", "", "continue a saved session by ID")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -51,27 +53,45 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	if *repo == "" {
 		return errors.New("repo must not be empty")
 	}
+	var incompatible string
+	flags.Visit(func(f *flag.Flag) {
+		if *resume == "" && f.Name == "resume" {
+			incompatible = "--resume requires a session ID"
+		} else if *resume != "" && (f.Name == "save" && *save || f.Name == "repo" || f.Name == "provider" || f.Name == "model") {
+			incompatible = fmt.Sprintf("--resume cannot be combined with --%s", f.Name)
+		}
+	})
+	if incompatible != "" {
+		return errors.New(incompatible)
+	}
+
+	req := agent.Request{Prompt: flags.Arg(0)}
+	current := savedTurn{Prompt: req.Prompt, Provider: *providerName, Model: *model, Mode: "plan"}
+	workdir := *repo
+	var branch savedBranch
+	if *resume != "" {
+		var err error
+		branch, err = openSavedBranch(*resume)
+		if err != nil {
+			return err
+		}
+		defer branch.writer.Close()
+		workdir = branch.meta.Workdir
+		current.Provider, current.Model, current.Mode = branch.last.Provider, branch.last.Model, branch.last.Mode
+		req.Previous = branch.previous
+		for _, warning := range branch.unknown {
+			fmt.Fprintln(stderr, "gamma:", warning)
+		}
+	}
 	if provider == nil {
-		switch *providerName {
-		case "echo":
-			provider = echoProvider{}
-		case "git-demo":
-			provider = gitDemoProvider{}
-		case "openai":
-			if strings.TrimSpace(*model) == "" {
-				return errors.New("openai requires --model")
-			}
-			key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
-			if key == "" {
-				return errors.New("openai requires OPENAI_API_KEY")
-			}
-			provider = openai.New(openai.Endpoint, *model, key)
-		default:
-			return fmt.Errorf("unknown provider %q", *providerName)
+		var err error
+		provider, err = selectProvider(current.Provider, current.Model)
+		if err != nil {
+			return err
 		}
 	}
 	encoder := json.NewEncoder(stdout)
-	return agent.Run(ctx, flags.Arg(0), *repo, provider, func(event agent.Event) error {
+	emit := func(event agent.Event) error {
 		if *jsonOutput {
 			return encoder.Encode(event)
 		}
@@ -80,7 +100,39 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			return err
 		}
 		return nil
-	})
+	}
+	if *save {
+		var err error
+		branch, err = createSavedBranch(workdir)
+		if err != nil {
+			return err
+		}
+		defer branch.writer.Close()
+	}
+	if branch.writer != nil {
+		return branch.run(ctx, current, req, provider, emit, stderr, *save)
+	}
+	return agent.Run(ctx, workdir, req, provider, emit)
+}
+
+func selectProvider(name, model string) (agent.Provider, error) {
+	switch name {
+	case "echo":
+		return echoProvider{}, nil
+	case "git-demo":
+		return gitDemoProvider{}, nil
+	case "openai":
+		if strings.TrimSpace(model) == "" {
+			return nil, errors.New("openai requires --model")
+		}
+		key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+		if key == "" {
+			return nil, errors.New("openai requires OPENAI_API_KEY")
+		}
+		return openai.New(openai.Endpoint, model, key), nil
+	default:
+		return nil, fmt.Errorf("unknown provider %q", name)
+	}
 }
 
 type echoProvider struct{}

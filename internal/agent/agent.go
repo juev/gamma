@@ -7,8 +7,14 @@ import (
 )
 
 type Request struct {
-	Prompt  string
-	History []Event
+	Prompt   string
+	Previous []Message
+	History  []Event
+}
+
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
 }
 
 type Event struct {
@@ -35,8 +41,7 @@ type Provider interface {
 	Stream(context.Context, Request, func(Event) error) error
 }
 
-func Run(ctx context.Context, prompt, repo string, provider Provider, emit func(Event) error) error {
-	req := Request{Prompt: prompt}
+func Run(ctx context.Context, repo string, req Request, provider Provider, emit func(Event) error) error {
 	ids := make(map[string]bool)
 	for {
 		if err := ctx.Err(); err != nil {
