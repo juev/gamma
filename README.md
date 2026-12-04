@@ -44,6 +44,8 @@ To use the same Responses adapter with DeepSeek, supply `DEEPSEEK_API_KEY` inste
 
 This sends the prompt and tool results to `api.deepseek.com`, without using `OPENAI_API_KEY`. Selecting DeepSeek for model turns does not change the standalone web backend.
 
+For Anthropic, supply `ANTHROPIC_API_KEY` and use `--provider anthropic --model YOUR_MODEL`. This sends the prompt and tool results to `api.anthropic.com` using the streaming Messages API. Gamma supports text and client-side tools on this connection; it does not select another credential or model on errors.
+
 Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or Git command and exits with status 130 without starting another model step.
 
 In Plan, `web_search` sends its query to Mwmbl and `web_fetch` reads a public URL directly. Neither requires a key. With `--web-backend deepseek`, the standalone DeepSeek APIs receive the query or URL instead. This requires `DEEPSEEK_API_KEY`, and successful requests can incur charges. The selection applies to the current launch.

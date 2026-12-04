@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/juev/gamma/internal/agent"
+	"github.com/juev/gamma/internal/anthropic"
 	"github.com/juev/gamma/internal/openai"
 )
 
@@ -169,6 +170,15 @@ func selectProvider(name, model string) (agent.Provider, error) {
 		return echoProvider{}, nil
 	case "git-demo":
 		return gitDemoProvider{}, nil
+	case "anthropic":
+		if strings.TrimSpace(model) == "" {
+			return nil, errors.New("anthropic requires --model")
+		}
+		key := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
+		if key == "" {
+			return nil, errors.New("anthropic requires ANTHROPIC_API_KEY")
+		}
+		return anthropic.New(model, key), nil
 	case "openai", "deepseek":
 		if strings.TrimSpace(model) == "" {
 			return nil, fmt.Errorf("%s requires --model", name)
