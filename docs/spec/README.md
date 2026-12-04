@@ -1,6 +1,6 @@
 # Gamma v1
 
-Status: target specification. There is no implementation yet.
+Status: target specification. See the [project README](../../README.md) for the implemented subset.
 Source: agreed Gamma design decisions.
 
 Gamma is a local, open-source coding agent harness. Users choose a model, investigate a repository in Plan, agree on changes, and continue in Build. Gamma manages context, sessions, tool calls, and permissions independently of the model.
