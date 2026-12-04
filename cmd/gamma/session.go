@@ -22,14 +22,22 @@ type savedTurn struct {
 	Recipient string     `json:"recipient,omitempty"`
 }
 
+func (t savedTurn) recipientKey() string {
+	if t.Recipient != "" {
+		return t.Recipient
+	}
+	return "builtin:" + t.Provider
+}
+
 type savedBranch struct {
-	meta     session.Session
-	store    session.Store
-	id       string
-	writer   *session.Writer
-	last     savedTurn
-	previous []agent.Message
-	unknown  []string
+	meta       session.Session
+	store      session.Store
+	id         string
+	writer     *session.Writer
+	last       savedTurn
+	recipients map[string]bool
+	previous   []agent.Message
+	unknown    []string
 }
 
 func createSavedBranch(workdir string) (savedBranch, error) {
@@ -42,7 +50,7 @@ func createSavedBranch(workdir string) (savedBranch, error) {
 		return savedBranch{}, err
 	}
 	writer, err := store.OpenWriter(meta.ID, meta.InitialBranchID)
-	return savedBranch{meta: meta, store: store, id: meta.InitialBranchID, writer: writer}, err
+	return savedBranch{meta: meta, store: store, id: meta.InitialBranchID, writer: writer, recipients: make(map[string]bool)}, err
 }
 
 func openSavedBranch(id, branchID string) (savedBranch, error) {
@@ -75,6 +83,7 @@ func (s *savedBranch) reload() error {
 		return err
 	}
 	s.last, s.previous, s.unknown = savedTurn{}, nil, nil
+	s.recipients = make(map[string]bool)
 	return s.restore(entries)
 }
 
@@ -97,6 +106,7 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 				return fmt.Errorf("decode saved turn: %w", err)
 			}
 			s.last = turn
+			s.recipients[turn.recipientKey()] = true
 			if entry.Kind == "turn_start" {
 				s.previous = append(s.previous, agent.Message{Role: "user", Content: turn.Prompt})
 			}

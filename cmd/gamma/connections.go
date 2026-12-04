@@ -28,47 +28,63 @@ type connection struct {
 var connectionName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 var connectionKeyEnv = regexp.MustCompile(`^GAMMA_KEY_[A-Z][A-Z0-9_]*$`)
 
-func connectSelection(current *savedTurn, existing bool, builtin providerFactory, diagnostics io.Writer) (agent.Provider, error) {
-	switch current.Provider {
-	case "echo", "git-demo", "openai", "deepseek", "anthropic":
-		return builtin(current.Provider, current.Model)
+func connectSelection(current *savedTurn, existing bool, builtin providerFactory, diagnostics io.Writer) (agent.Provider, string, error) {
+	if !existing || current.Recipient == "" {
+		switch current.Provider {
+		case "echo", "git-demo", "openai", "deepseek", "anthropic":
+			p, err := builtin(current.Provider, current.Model)
+			return p, builtinDestination(current.Provider), err
+		}
 	}
 	conf, err := loadConnection(current.Provider)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	endpoint, err := chatEndpoint(conf.BaseURL)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	recipient := fmt.Sprintf("chat:%x", sha256.Sum256([]byte(endpoint)))
 	if existing && current.Recipient != recipient {
-		return nil, errors.New("saved connection recipient changed; restore the original connection or start a new session")
+		return nil, "", errors.New("saved connection recipient changed; restore the original connection or start a new session")
 	}
 	model := current.Model
 	if model == "" {
 		model = conf.Model
 	}
 	if strings.TrimSpace(model) == "" {
-		return nil, errors.New("connection requires a model")
+		return nil, "", errors.New("connection requires a model")
 	}
 	var key string
 	if conf.KeyEnv != "" {
 		if !connectionKeyEnv.MatchString(conf.KeyEnv) {
-			return nil, errors.New("connection key_env must name a GAMMA_KEY_ environment variable")
+			return nil, "", errors.New("connection key_env must name a GAMMA_KEY_ environment variable")
 		}
 		key = strings.TrimSpace(os.Getenv(conf.KeyEnv))
 		if key == "" {
-			return nil, fmt.Errorf("connection requires %s", conf.KeyEnv)
+			return nil, "", fmt.Errorf("connection requires %s", conf.KeyEnv)
 		}
 	}
 	if conf.TextOnly {
 		if _, err := fmt.Fprintln(diagnostics, "gamma: selected connection supports text only; tool calling is disabled"); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 	current.Model, current.Recipient = model, recipient
-	return chat.New(endpoint, model, key, conf.TextOnly), nil
+	return chat.New(endpoint, model, key, conf.TextOnly), endpoint, nil
+}
+
+func builtinDestination(name string) string {
+	switch name {
+	case "openai":
+		return "https://api.openai.com"
+	case "deepseek":
+		return "https://api.deepseek.com"
+	case "anthropic":
+		return "https://api.anthropic.com"
+	default:
+		return ""
+	}
 }
 
 func loadConnection(name string) (connection, error) {

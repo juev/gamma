@@ -113,7 +113,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	}
 	if provider == nil {
 		var err error
-		provider, err = connectSelection(&current, *resume != "", selectProvider, stderr)
+		provider, _, err = connectSelection(&current, *resume != "", selectProvider, stderr)
 		if err != nil {
 			return err
 		}
