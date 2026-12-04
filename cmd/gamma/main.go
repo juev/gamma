@@ -56,6 +56,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	flags.SetOutput(stderr)
 	jsonOutput := flags.Bool("json", false, "stream newline-delimited JSON events")
 	repo := flags.String("repo", ".", "Git working directory")
+	projectFiles := flags.Bool("project-files", false, "send project guidance and explicitly selected project files to the model")
 	providerName := flags.String("provider", "echo", "built-in provider or named connection")
 	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
@@ -112,11 +113,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		}
 		defer branch.writer.Close()
 		current = branch.last
-		current.Prompt = req.Prompt
+		workdir = branch.meta.Workdir
 		for _, warning := range branch.unknown {
 			fmt.Fprintln(stderr, "gamma:", warning)
 		}
 	}
+	if *projectFiles {
+		req, err = projectPrompt(workdir, req.Prompt)
+		if err != nil {
+			return err
+		}
+	}
+	current.Prompt = req.Prompt
 	if provider == nil {
 		var err error
 		provider, _, err = connectSelection(&current, *resume != "", selectProvider, stderr)

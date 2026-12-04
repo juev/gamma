@@ -80,6 +80,12 @@ In the interactive client, use `/model MODEL` on the same connection or `/model 
 
 Use `/compact` to summarize older turns on the current connection. Full history remains in `gamma session history`. Gamma also compacts before the next turn when its projected context exceeds the selected model's local budget, including after switching to a smaller model. For named connections, set `"context_windows": {"YOUR_MODEL": 32768}` in the connection entry to enable this per model. The budget uses serialized bytes plus framing and output reserves as a conservative estimate, not the provider's tokenizer. If a recent turn or a single source turn cannot fit, Gamma reports the limit rather than silently trimming it. Summary requests may be billable and never advertise tools.
 
+### Project instructions, skills, and prompts
+
+Use `--project-files` on either client to include the workspace's root `AGENTS.md` as ordinary model context. Review the project before opting in: the selected model provider receives this text. The flag applies only to the current launch; reopening without it does not load the files.
+
+With that flag enabled, `/skill review inspect errors` reads `.gamma/skills/review/SKILL.md` and appends the user's input. `/command review inspect errors` reads `.gamma/commands/review.md` and substitutes the input literally for `{{args}}`. Pass the entire slash command as one quoted prompt to `gamma run`. Skills and templates are plain UTF-8 Markdown, never executed. Gamma does not follow final-file symlinks, load files outside the selected workspace, or change tool permissions based on file content. Guidance is refreshed for each turn and is not written directly to the journal; an explicitly expanded skill or command is saved as the turn's prompt if session saving is enabled.
+
 ### Save and resume a CLI session
 
 `gamma run` saves no history unless you ask it to. Start a saved session with `--save` and use the ID printed on stderr to continue:
