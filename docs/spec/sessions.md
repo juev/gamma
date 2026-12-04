@@ -1,6 +1,6 @@
 # Sessions and Context
 
-Status: v1 target contract.
+Status: the storage layout and per-branch writer lock are implemented. CLI persistence, resuming, history forks, and compaction remain target behavior.
 Source: agreed decisions on storage, concurrent writes, and context compaction.
 
 ## Storage and branches
