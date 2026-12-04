@@ -13,6 +13,8 @@ Source: agreed connection options and provider documentation.
 | OpenRouter | [OAuth PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth); the exchange returns a user API key | OpenRouter |
 | Custom endpoint | `base_url`, model name, and an optional key for this connection | OpenAI Chat Completions |
 
+Gamma also offers DeepSeek as a separate Responses-compatible connection, using `DEEPSEEK_API_KEY`. A live DeepSeek run verifies the shared Responses transport, not authentication or model behavior at `api.openai.com`.
+
 ChatGPT plan access uses Gamma's own registration and the user's consent. It has [separate requirements](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations): HTTP requests use `stream: true`, `store: false`, and carry the needed history. Gamma tools are client-side and still go through the core's mode and permission checks. Direct Claude.ai login is outside the contract; [Anthropic directs third-party apps to API keys or supported cloud providers](https://code.claude.com/docs/en/legal-and-compliance). GitHub Copilot remains a candidate until it can be verified against Gamma's agent loop.
 
 ## Credentials and model switching

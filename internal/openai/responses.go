@@ -36,7 +36,7 @@ func New(endpoint, model, key string) *Provider {
 
 func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(agent.Event) error) error {
 	if p.steps >= 8 {
-		return errors.New("OpenAI: turn exceeded 8 model steps")
+		return errors.New("Responses: turn exceeded 8 model steps")
 	}
 	p.steps++
 	if p.input == nil {
@@ -99,11 +99,11 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 		Tools: tools,
 	})
 	if err != nil {
-		return errors.New("OpenAI: could not encode request")
+		return errors.New("Responses: could not encode request")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("OpenAI: could not build request")
+		return errors.New("Responses: could not build request")
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Content-Type", "application/json")
@@ -116,16 +116,16 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 			return ctx.Err()
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return errors.New("OpenAI: request timed out")
+			return errors.New("Responses: request timed out")
 		}
-		return errors.New("OpenAI: request failed")
+		return errors.New("Responses: request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("OpenAI: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("Responses: HTTP %d", resp.StatusCode)
 	}
 	if media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || media != "text/event-stream" {
-		return errors.New("OpenAI: expected text/event-stream")
+		return errors.New("Responses: expected text/event-stream")
 	}
 	output, err := readResponse(resp.Body, emit)
 	if ctx.Err() != nil {
@@ -150,7 +150,7 @@ func readResponse(body io.Reader, emit func(agent.Event) error) ([]json.RawMessa
 				value = strings.TrimPrefix(value, " ")
 			}
 			if data.Len()+len(value)+1 > maxFrame {
-				return nil, errors.New("OpenAI: stream event too large")
+				return nil, errors.New("Responses: stream event too large")
 			}
 			data.WriteString(value)
 			data.WriteByte('\n')
@@ -168,34 +168,34 @@ func readResponse(body io.Reader, emit func(agent.Event) error) ([]json.RawMessa
 			}
 		}
 		if err := json.Unmarshal([]byte(data.String()), &event); err != nil || event.Type == "" {
-			return nil, errors.New("OpenAI: invalid stream event")
+			return nil, errors.New("Responses: invalid stream event")
 		}
 		data.Reset()
 		switch event.Type {
 		case "response.output_text.delta", "response.refusal.delta":
 			if event.Delta == nil {
-				return nil, errors.New("OpenAI: invalid text delta")
+				return nil, errors.New("Responses: invalid text delta")
 			}
 			if err := emit(agent.Event{Type: "text", Text: *event.Delta}); err != nil {
 				return nil, err
 			}
 		case "response.completed":
 			if event.Response.Status != "completed" || event.Response.Output == nil {
-				return nil, errors.New("OpenAI: invalid completed response")
+				return nil, errors.New("Responses: invalid completed response")
 			}
 			return event.Response.Output, emitCalls(event.Response.Output, emit)
 		case "response.failed":
-			return nil, errors.New("OpenAI: response failed")
+			return nil, errors.New("Responses: response failed")
 		case "response.incomplete":
-			return nil, errors.New("OpenAI: response incomplete")
+			return nil, errors.New("Responses: response incomplete")
 		case "error":
-			return nil, errors.New("OpenAI: stream error")
+			return nil, errors.New("Responses: stream error")
 		}
 	}
 	if scanner.Err() != nil {
-		return nil, errors.New("OpenAI: could not read stream")
+		return nil, errors.New("Responses: could not read stream")
 	}
-	return nil, errors.New("OpenAI: stream ended before response.completed")
+	return nil, errors.New("Responses: stream ended before response.completed")
 }
 
 func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
@@ -210,7 +210,7 @@ func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
 			Arguments string
 		}
 		if json.Unmarshal(raw, &item) != nil {
-			return errors.New("OpenAI: invalid output item")
+			return errors.New("Responses: invalid output item")
 		}
 		switch item.Type {
 		case "message", "reasoning":
@@ -219,12 +219,12 @@ func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
 			if (item.Status != "" && item.Status != "completed") ||
 				call.ID == "" || ids[call.ID] || call.Name == "" ||
 				json.Unmarshal([]byte(item.Arguments), &call.Args) != nil || call.Args == nil {
-				return errors.New("OpenAI: invalid function call")
+				return errors.New("Responses: invalid function call")
 			}
 			ids[call.ID] = true
 			calls = append(calls, call)
 		default:
-			return errors.New("OpenAI: unsupported output item")
+			return errors.New("Responses: unsupported output item")
 		}
 	}
 	for i := range calls {
