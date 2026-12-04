@@ -4,7 +4,7 @@ Gamma is a local, open-source coding agent harness for macOS and Linux, designed
 
 Use Plan to read code, inspect Git history, and look up documentation. Switch to Build in the same session when you're ready to edit files or run commands. Gamma is designed to work with multiple model providers, including custom OpenAI-compatible endpoints, and to load MCP tools and binary plugins without rebuilding.
 
-**Status:** The headless CLI supports deterministic offline providers and the OpenAI Responses API. There is no release yet. See the [v1 specifications](docs/spec/README.md) for the rest of the planned behavior.
+**Status:** The headless CLI supports deterministic offline providers and the OpenAI Responses API. There is no release yet. See the [v1 specifications](docs/spec/README.md) for the planned behavior and the [roadmap](docs/roadmap.md) for delivery milestones.
 
 ## Run from source
 
