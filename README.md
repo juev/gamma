@@ -63,7 +63,9 @@ Define connections in `gamma/connections.json` under `$XDG_CONFIG_HOME` (or the 
 
 Select the name with `gamma run --provider local '…'` or `gamma --provider local`. `--model` overrides the configured default when starting a new session. Only the process environment supplies the optional key; use a separate `GAMMA_KEY_` variable for each keyed connection. Gamma never substitutes a built-in provider's key. Set `"text_only": true` for a model that can stream but cannot call tools. Endpoints must stream the Chat Completions protocol including `[DONE]`; plain HTTP is limited to literal loopback IPs and redirects are not followed.
 
-A saved branch records its selected model and a recipient fingerprint, not its key. A changed endpoint under the same name cannot receive an existing branch's history by resuming it. Restore the original configuration or start a new session.
+A saved branch records its selected model and a recipient fingerprint, not its key. A changed endpoint under the same name cannot receive an existing branch's history just by resuming it.
+
+In the interactive client, use `/model MODEL` on the same connection or `/model CONNECTION MODEL` to choose a different connection. Before sending existing history to a new recipient, Gamma shows the destination and asks for `yes`. Declining or supplying no answer leaves the selection unchanged. The new selection is saved on the branch and used by both clients on resume.
 
 ### Save and resume a CLI session
 

@@ -67,7 +67,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 		defer branch.writer.Close()
 		current = branch.last
 	}
-	provider, err := connectSelection(&current, *resume != "", connect, stderr)
+	provider, _, err := connectSelection(&current, *resume != "", connect, stderr)
 	if err != nil {
 		return err
 	}
@@ -80,6 +80,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 		if _, err := branch.writer.Append("session_selection", current); err != nil {
 			return err
 		}
+		branch.recipients[current.recipientKey()] = true
 	}
 	fmt.Fprintln(stderr, "gamma: session", branch.meta.ID)
 	for _, warning := range branch.unknown {
@@ -90,7 +91,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			return err
 		}
 	}
-	if _, err := fmt.Fprintln(out, "Type /build or /plan to change mode, /quit to exit. Ctrl+C cancels a turn."); err != nil {
+	if _, err := fmt.Fprintln(out, "Use /build or /plan to change mode, /model to switch models, or /quit to exit. Ctrl+C cancels a turn."); err != nil {
 		return err
 	}
 	ctx, stop := context.WithCancel(ctx)
@@ -134,8 +135,43 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			}
 			continue
 		}
+		fields := strings.Fields(prompt)
+		if fields[0] == "/model" {
+			candidate := current
+			candidate.Prompt = ""
+			switch len(fields) {
+			case 2:
+				candidate.Model = fields[1]
+			case 3:
+				candidate.Provider, candidate.Model = fields[1], fields[2]
+				candidate.Recipient = ""
+			default:
+				fmt.Fprintln(stderr, "gamma: usage: /model [CONNECTION] MODEL")
+				continue
+			}
+			next, destination, err := connectSelection(&candidate, len(fields) == 2, connect, stderr)
+			if err != nil {
+				fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
+				continue
+			}
+			if destination != "" && !branch.recipients[candidate.recipientKey()] {
+				ok, err := confirmRecipient(ctx, out, lines, interrupts, destination)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					continue
+				}
+			}
+			if _, err := branch.writer.Append("session_selection", candidate); err != nil {
+				return err
+			}
+			current, provider = candidate, next
+			branch.recipients[candidate.recipientKey()] = true
+			continue
+		}
 		if provider == nil {
-			provider, err = connectSelection(&current, true, connect, stderr)
+			provider, _, err = connectSelection(&current, true, connect, stderr)
 			if err != nil {
 				return err
 			}
@@ -158,6 +194,28 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 		}
 		if err := branch.reload(); err != nil {
 			return err
+		}
+	}
+}
+
+func confirmRecipient(ctx context.Context, out io.Writer, lines <-chan inputLine, interrupts <-chan os.Signal, destination string) (bool, error) {
+	if _, err := fmt.Fprintf(out, "\nSend branch history to %q? It may include code and tool output. Type yes to approve, or press Enter to decline: ", destination); err != nil {
+		return false, err
+	}
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-interrupts:
+		return false, nil
+	case line, ok := <-lines:
+		if !ok || line.err != nil || !strings.EqualFold(strings.TrimSpace(line.text), "yes") {
+			return false, line.err
+		}
+		select {
+		case <-interrupts:
+			return false, nil
+		default:
+			return ctx.Err() == nil, ctx.Err()
 		}
 	}
 }
