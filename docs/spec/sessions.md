@@ -1,6 +1,6 @@
 # Sessions and Context
 
-Status: local journals, headless save and resume, and history forks are implemented. Interactive sessions and compaction remain target behavior.
+Status: local journals, interactive save and resume, headless sessions, and history forks are implemented. Compaction remains target behavior.
 Source: agreed decisions on storage, concurrent writes, and context compaction.
 
 ## Storage and branches

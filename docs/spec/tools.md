@@ -1,6 +1,6 @@
 # Tools and Permissions
 
-Status: headless Plan supports project file inspection, Git history, and web research. The shared core enforces mode, scope, and permissions. Build actions and interactive clients remain target behavior.
+Status: interactive and headless Plan support project file inspection, Git history, and web research. Users can change mode in the TUI. The shared core enforces mode, scope, and permissions. Build actions remain target behavior.
 Source: agreed decisions on Plan/Build, approvals, and container execution.
 
 ## Plan and Build

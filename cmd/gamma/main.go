@@ -16,9 +16,18 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, nil)
-	stop()
+	args := os.Args[1:]
+	var err error
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		interrupts := make(chan os.Signal, 1)
+		signal.Notify(interrupts, os.Interrupt)
+		err = runInteractive(context.Background(), args, os.Stdin, os.Stdout, os.Stderr, interrupts, selectProvider)
+		signal.Stop(interrupts)
+	} else {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		err = run(ctx, args, os.Stdout, os.Stderr, nil)
+		stop()
+	}
 	if errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, "gamma: turn canceled")
 		os.Exit(130)
@@ -89,9 +98,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		}
 		defer branch.writer.Close()
 		current.Provider, current.Model, current.Mode = branch.last.Provider, branch.last.Model, branch.last.Mode
-		if current.Mode == "" {
-			current.Mode = agent.Plan
-		}
 		req.Previous = branch.previous
 		for _, warning := range branch.unknown {
 			fmt.Fprintln(stderr, "gamma:", warning)

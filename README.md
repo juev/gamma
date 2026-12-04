@@ -4,7 +4,7 @@ Gamma is a local, open-source coding agent harness for macOS and Linux, designed
 
 Use Plan to read code, inspect Git history, and look up documentation. Switch to Build in the same session when you're ready to edit files or run commands. Gamma is designed to work with multiple model providers, including custom OpenAI-compatible endpoints, and to load MCP tools and binary plugins without rebuilding.
 
-**Status:** The headless CLI supports deterministic offline providers and the OpenAI Responses API. There is no release yet. See the [v1 specifications](docs/spec/README.md) for the planned behavior and the [roadmap](docs/roadmap.md) for delivery milestones.
+**Status:** The terminal UI and headless CLI support deterministic offline providers and the OpenAI Responses API. There is no release yet. See the [v1 specifications](docs/spec/README.md) for the planned behavior and the [roadmap](docs/roadmap.md) for delivery milestones.
 
 ## Run from source
 
@@ -14,6 +14,8 @@ With Go 1.25 or later, build `gamma` and run a prompt:
 go build -o gamma ./cmd/gamma
 ./gamma run 'Hello Gamma'
 ```
+
+Run `./gamma` to start an interactive session in Plan. Enter a prompt, then use `/build` or `/plan` to change modes in the same conversation. Press `Ctrl+C` to cancel the active turn or enter `/quit` to exit. Gamma automatically saves the conversation and prints its ID on stderr. Run `./gamma --resume SESSION_ID` to reopen it, including its mode.
 
 With `git` on `PATH`, try the offline Git demo from the current directory or select a working directory with `--repo`:
 

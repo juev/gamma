@@ -1,0 +1,225 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"unicode"
+
+	"github.com/juev/gamma/internal/agent"
+)
+
+type providerFactory func(name, model string) (agent.Provider, error)
+
+func runInteractive(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer,
+	interrupts <-chan os.Signal, connect providerFactory) error {
+	flags := flag.NewFlagSet("gamma", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	repo := flags.String("repo", ".", "project working directory")
+	name := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
+	model := flags.String("model", "", "model for the OpenAI provider")
+	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
+	resume := flags.String("resume", "", "continue a saved session by ID")
+	branchID := flags.String("branch", "", "select a saved branch when resuming")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 0 || *repo == "" {
+		return errors.New("usage: gamma [options]; use gamma run for a command-line prompt")
+	}
+	var invalid string
+	flags.Visit(func(f *flag.Flag) {
+		switch {
+		case *resume == "" && f.Name == "resume":
+			invalid = "--resume requires a session ID"
+		case *resume != "" && (f.Name == "repo" || f.Name == "provider" || f.Name == "model"):
+			invalid = fmt.Sprintf("--resume cannot be combined with --%s", f.Name)
+		}
+	})
+	if invalid != "" {
+		return errors.New(invalid)
+	}
+	if *branchID != "" && *resume == "" {
+		return errors.New("--branch requires --resume")
+	}
+	web, err := selectWeb(*webBackend)
+	if err != nil {
+		return err
+	}
+	current := savedTurn{Provider: *name, Model: *model, Mode: agent.Plan}
+	var branch savedBranch
+	if *resume != "" {
+		branch, err = openSavedBranch(*resume, *branchID)
+		if err != nil {
+			return err
+		}
+		defer branch.writer.Close()
+		current = branch.last
+	}
+	provider, err := connect(current.Provider, current.Model)
+	if err != nil {
+		return err
+	}
+	if branch.writer == nil {
+		branch, err = createSavedBranch(*repo)
+		if err != nil {
+			return err
+		}
+		defer branch.writer.Close()
+		if _, err := branch.writer.Append("session_selection", current); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintln(stderr, "gamma: session", branch.meta.ID)
+	for _, warning := range branch.unknown {
+		fmt.Fprintln(stderr, "gamma:", terminalText(warning))
+	}
+	for _, message := range branch.previous {
+		if _, err := fmt.Fprintf(out, "%s: %s\n", message.Role, terminalText(message.Content)); err != nil {
+			return err
+		}
+	}
+	if _, err := fmt.Fprintln(out, "Type /build or /plan to change mode, /quit to exit. Ctrl+C cancels a turn."); err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	lines := readInteractiveLines(ctx, in)
+	for {
+		if _, err := fmt.Fprintf(out, "%s> ", current.Mode); err != nil {
+			return err
+		}
+		var line inputLine
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-interrupts:
+			if _, err := fmt.Fprintln(out); err != nil {
+				return err
+			}
+			continue
+		case value, ok := <-lines:
+			if !ok {
+				return nil
+			}
+			line = value
+		}
+		if line.err != nil {
+			return line.err
+		}
+		prompt := strings.TrimSpace(line.text)
+		switch prompt {
+		case "":
+			continue
+		case "/quit":
+			return nil
+		case "/build", "/plan":
+			mode := agent.Mode(prompt[1:])
+			if current.Mode != mode {
+				if _, err := branch.writer.Append("mode_change", mode); err != nil {
+					return err
+				}
+				current.Mode = mode
+			}
+			continue
+		}
+		if provider == nil {
+			provider, err = connect(current.Provider, current.Model)
+			if err != nil {
+				return err
+			}
+		}
+		current.Prompt = prompt
+		opts := agent.Options{Workdir: branch.meta.Workdir, Mode: current.Mode, Web: web}
+		req := agent.Request{Prompt: prompt, Previous: branch.previous}
+		err = runInteractiveTurn(ctx, interrupts, branch, current, opts, req, provider, out, stderr)
+		provider = nil
+		if err != nil {
+			fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
+		}
+		if _, err := fmt.Fprintln(out); err != nil {
+			return err
+		}
+		if err := branch.reload(); err != nil {
+			return err
+		}
+	}
+}
+
+type inputLine struct {
+	text string
+	err  error
+}
+
+func readInteractiveLines(ctx context.Context, in io.Reader) <-chan inputLine {
+	lines := make(chan inputLine)
+	go func() {
+		defer close(lines)
+		scanner := bufio.NewScanner(in)
+		for scanner.Scan() {
+			select {
+			case lines <- inputLine{text: scanner.Text()}:
+			case <-ctx.Done():
+				return
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			select {
+			case lines <- inputLine{err: err}:
+			case <-ctx.Done():
+			}
+		}
+	}()
+	return lines
+}
+
+func runInteractiveTurn(ctx context.Context, interrupts <-chan os.Signal, branch savedBranch, current savedTurn,
+	opts agent.Options, req agent.Request, provider agent.Provider, out, stderr io.Writer) error {
+	turnCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		select {
+		case <-interrupts:
+			cancel()
+		case <-turnCtx.Done():
+		}
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
+	return branch.run(turnCtx, current, opts, req, provider, func(event agent.Event) error {
+		switch event.Type {
+		case "text":
+			_, err := io.WriteString(out, terminalText(event.Text))
+			return err
+		case "tool_call_start":
+			_, err := fmt.Fprintf(out, "\n[%s]\n", terminalText(event.Call.Name))
+			return err
+		case "permission_decision":
+			if !event.Permission.Allowed {
+				_, err := fmt.Fprintf(out, "\n[%s: %s]\n", terminalText(event.Permission.Tool), terminalText(event.Permission.Reason))
+				return err
+			}
+		}
+		return nil
+	}, stderr, false)
+}
+
+func terminalText(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, text)
+}
