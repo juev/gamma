@@ -22,6 +22,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 	flags := flag.NewFlagSet("gamma", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	repo := flags.String("repo", ".", "project working directory")
+	projectFiles := flags.Bool("project-files", false, "send project guidance and explicitly selected project files to the model")
 	name := flags.String("provider", "echo", "built-in provider or named connection")
 	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
@@ -128,7 +129,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			return nil
 		case "/compact":
 			compactCtx, stop := interruptContext(ctx, interrupts)
-			changed, err := branch.compact(compactCtx, current, "", connect, stderr)
+			changed, err := branch.compact(compactCtx, current, "", nil, connect, stderr)
 			stop()
 			if err != nil {
 				fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
@@ -193,7 +194,15 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 				return err
 			}
 		}
-		current.Prompt = prompt
+		req := agent.Request{Prompt: prompt}
+		if *projectFiles {
+			req, err = projectPrompt(branch.meta.Workdir, prompt)
+			if err != nil {
+				fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
+				continue
+			}
+		}
+		current.Prompt = req.Prompt
 		opts := agent.Options{
 			Workdir: branch.meta.Workdir, Mode: current.Mode, Web: web, Permissions: permissions,
 			HostedWebSearch: *hostedWeb,
@@ -201,7 +210,6 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 				return interactiveApproval(ctx, action, lines, out)
 			},
 		}
-		req := agent.Request{Prompt: prompt}
 		err = runInteractiveTurn(ctx, interrupts, &branch, current, opts, req, provider, connect, out, stderr)
 		provider = nil
 		if err != nil {

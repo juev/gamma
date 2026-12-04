@@ -26,6 +26,11 @@ ACP connects an editor to Gamma. MCP connects external capabilities to the agent
 - **E5.** Plugins can add panels, dialogs, status items, slash commands, actions, and key bindings. They describe the interface and receive user actions over RPC. Gamma owns rendering and input routing. The plugin contract does not depend on the TUI library or its internal objects.
 - **E6.** Stopping or replacing a plugin removes its subscriptions and owned UI elements. Commands that do not need a TUI can run through other clients. Panels and key bindings are TUI features.
 
+## File-based extensions
+
+- **E7.** With `--project-files`, Gamma reads `AGENTS.md` from the selected working directory before replaying earlier turns. There is no parent, home or nested instruction search. On resume the journal's working directory remains the discovery root. Missing `AGENTS.md` is allowed and reopening reads current files.
+- **E8.** `/skill NAME [INPUT]` reads `.gamma/skills/NAME/SKILL.md`; `/command NAME [INPUT]` reads `.gamma/commands/NAME.md`. The explicit command selects the namespace when names match. Interactive built-ins take precedence; expanded text is not reinterpreted as a slash command. Only templates containing `{{args}}` accept input. Each file and expanded prompt is limited to 16 KiB. Discovery and expansion neither execute code nor modify mode, scope or permissions.
+
 ## Acceptance
 
 - **E1–E4.** Connect an MCP tool and then a binary provider in an open TUI. Project-defined programs do not start without consent. An incompatible update leaves a working plugin in place; a compatible update applies to the next call.

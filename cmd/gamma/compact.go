@@ -77,18 +77,22 @@ func (s *savedBranch) restoreCompaction(data json.RawMessage) error {
 
 func (s *savedBranch) prepareContext(ctx context.Context, req *agent.Request, current savedTurn, connect providerFactory, diagnostics io.Writer) error {
 	req.ContextWindow = current.window
-	req.Previous = s.modelHistory(current.window > 0)
+	guidance := req.Previous
+	merge := func(history []agent.Message) []agent.Message {
+		return append(slices.Clone(guidance), history...)
+	}
+	req.Previous = merge(s.modelHistory(current.window > 0))
 	if current.window == 0 || fitsContext(current.window, req.Prompt, req.Previous) {
 		return ctx.Err()
 	}
-	changed, err := s.compact(ctx, current, req.Prompt, connect, diagnostics)
+	changed, err := s.compact(ctx, current, req.Prompt, guidance, connect, diagnostics)
 	if err != nil {
 		return err
 	}
 	if !changed {
 		return errors.New("context window is too small for the prompt and recent turns; use a larger window or start a new session")
 	}
-	req.Previous = s.modelHistory(true)
+	req.Previous = merge(s.modelHistory(true))
 	return nil
 }
 
@@ -101,7 +105,7 @@ func fitsContext(window int, prompt string, messages []agent.Message) bool {
 	return err == nil && len(payload) <= window-projectionReserve
 }
 
-func (s *savedBranch) compact(ctx context.Context, current savedTurn, prompt string, connect providerFactory, diagnostics io.Writer) (bool, error) {
+func (s *savedBranch) compact(ctx context.Context, current savedTurn, prompt string, guidance []agent.Message, connect providerFactory, diagnostics io.Writer) (bool, error) {
 	if len(s.cuts) < 2 {
 		return false, nil
 	}
@@ -115,8 +119,9 @@ func (s *savedBranch) compact(ctx context.Context, current savedTurn, prompt str
 	if window == 0 {
 		window = 65536 // Local byte budget for explicit compaction of unlisted models.
 	}
-	kept := s.contextRange(limit.count, len(s.previous))
-	if !fitsContext(window, prompt, append([]agent.Message{summaryMessage(" ")}, kept...)) {
+	kept := append(slices.Clone(guidance), summaryMessage(" "))
+	kept = append(kept, s.contextRange(limit.count, len(s.previous))...)
+	if !fitsContext(window, prompt, kept) {
 		return false, errors.New("context window is too small for the retained turns and prompt")
 	}
 	text := s.summary.Summary
@@ -174,7 +179,8 @@ func (s *savedBranch) compact(ctx context.Context, current savedTurn, prompt str
 		}
 		start = end
 	}
-	if !fitsContext(window, prompt, append([]agent.Message{summaryMessage(text)}, kept...)) {
+	kept[len(guidance)] = summaryMessage(text)
+	if !fitsContext(window, prompt, kept) {
 		return false, errors.New("summary and recent turns still exceed the context budget")
 	}
 	if err := ctx.Err(); err != nil {
