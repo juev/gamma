@@ -1,0 +1,28 @@
+# Tools and Permissions
+
+Status: v1 target contract.
+Source: agreed decisions on Plan/Build, approvals, and container execution.
+
+## Plan and Build
+
+- **T1.** In Plan the agent reads files, searches by name or content, inspects Git history, searches and reads web pages, and asks questions. The plan stays in the conversation. Project edits, arbitrary `shell`, and third-party tools are unavailable by default. The user confirms a switch to Build without leaving the session.
+- **T2.** Git tools are `git_status`, `git_diff`, `git_log`, `git_show`, and `git_blame`. The core builds arguments for the specific operation and invokes the installed `git` directly. The model supplies structured inputs such as a revision, path, line range, or result limit. Inspection must not update the index or run a pager, external diff, textconv, or other executable helpers. Arbitrary subcommands, flags, and invalid inputs are rejected.
+- **T3.** `web_search` finds pages when the URL is unknown. `web_fetch` reads a page with size and time limits. It does not expose a general HTTP client with request bodies or user credentials. Page content is data for analysis.
+- **T4.** Build exposes editing and `shell` for builds, tests, and project scripts. Running a test to check a hypothesis also requires switching to Build.
+
+## Permission checks
+
+- **T5.** Before execution, the core checks whether the tool is available in the agent's mode and permission scope, then applies `allow`, `ask`, or `deny`. The same checks apply across TUI, headless, ACP, delegation, and extension calls routed through the core. There is no LLM classifier.
+- **T6.** `allow` runs the action and `deny` blocks it. For `ask`, the client shows the final action, such as the command and working directory or the edit and target path. Approval is for the action shown. If the client cannot get an answer, the action does not run. Arguments changed by a hook do not inherit approval of the previous call.
+- **T7.** Approval cannot expand the mode. Allowing `shell` in Build does not make it available in Plan. A subagent cannot exceed its parent's permission scope.
+
+## Isolation boundary
+
+- **T8.** In a normal launch, Gamma and `shell` run with the current user's rights and have network access. Gamma does not ship an OS sandbox. Plan restricts actions routed through the core; it cannot constrain code in already trusted plugins or hooks.
+- **T9.** Users can run the entire harness in an external container with chosen mounts, environment, and network settings. Mount the project read-only if the OS must enforce that it cannot be changed. Gamma does not manage containers.
+
+## Acceptance
+
+- **T1–T4.** In Plan, find a commit through `git_blame` and `git_show`, read a documentation URL, and write a plan in the conversation. `shell` and edits are rejected. After an explicit switch to Build, the agent can propose a test.
+- **T5–T7.** Exercise `allow`, `deny`, and `ask` for the same command across clients. Headless `ask` without an approval channel does not execute. Changes to tool arguments cannot reuse approval for the original action.
+- **T8–T9.** Verify that a container launch preserves sessions on a persistent volume and that the environment rejects writes to a read-only project mount.
