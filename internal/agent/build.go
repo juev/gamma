@@ -41,7 +41,8 @@ func runShell(ctx context.Context, dir, command string) (string, error) {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = dir
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
-		return strings.HasPrefix(entry, "OPENAI_API_KEY=") || strings.HasPrefix(entry, "DEEPSEEK_API_KEY=") || strings.HasPrefix(entry, "GAMMA_KEY_")
+		return strings.HasPrefix(entry, "OPENAI_API_KEY=") || strings.HasPrefix(entry, "DEEPSEEK_API_KEY=") ||
+			strings.HasPrefix(entry, "ANTHROPIC_API_KEY=") || strings.HasPrefix(entry, "GAMMA_KEY_")
 	})
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {

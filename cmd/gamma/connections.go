@@ -30,7 +30,7 @@ var connectionKeyEnv = regexp.MustCompile(`^GAMMA_KEY_[A-Z][A-Z0-9_]*$`)
 
 func connectSelection(current *savedTurn, existing bool, builtin providerFactory, diagnostics io.Writer) (agent.Provider, error) {
 	switch current.Provider {
-	case "echo", "git-demo", "openai", "deepseek":
+	case "echo", "git-demo", "openai", "deepseek", "anthropic":
 		return builtin(current.Provider, current.Model)
 	}
 	conf, err := loadConnection(current.Provider)
