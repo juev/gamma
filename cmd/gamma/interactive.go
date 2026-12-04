@@ -15,9 +15,10 @@ import (
 )
 
 type providerFactory func(name, model string) (agent.Provider, error)
+type webFactory func(name string) (agent.WebOptions, error)
 
 func runInteractive(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer,
-	interrupts <-chan os.Signal, connect providerFactory) error {
+	interrupts <-chan os.Signal, connect providerFactory, connectWeb webFactory) error {
 	flags := flag.NewFlagSet("gamma", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	repo := flags.String("repo", ".", "project working directory")
@@ -52,7 +53,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 	if *branchID != "" && *resume == "" {
 		return errors.New("--branch requires --resume")
 	}
-	web, err := selectWeb(*webBackend)
+	web, err := connectWeb(*webBackend)
 	if err != nil {
 		return err
 	}
