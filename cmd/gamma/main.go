@@ -8,13 +8,22 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 
 	"github.com/juev/gamma/internal/agent"
+	"github.com/juev/gamma/internal/openai"
 )
 
 func main() {
-	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, nil); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, nil)
+	stop()
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, "gamma: turn canceled")
+		os.Exit(130)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "gamma:", err)
 		os.Exit(1)
 	}
@@ -28,7 +37,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	flags.SetOutput(stderr)
 	jsonOutput := flags.Bool("json", false, "stream newline-delimited JSON events")
 	repo := flags.String("repo", ".", "Git working directory")
-	providerName := flags.String("provider", "echo", "offline provider: echo or git-demo")
+	providerName := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
+	model := flags.String("model", "", "model for the OpenAI provider")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -47,6 +57,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			provider = echoProvider{}
 		case "git-demo":
 			provider = gitDemoProvider{}
+		case "openai":
+			if strings.TrimSpace(*model) == "" {
+				return errors.New("openai requires --model")
+			}
+			key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+			if key == "" {
+				return errors.New("openai requires OPENAI_API_KEY")
+			}
+			provider = openai.New(openai.Endpoint, *model, key)
 		default:
 			return fmt.Errorf("unknown provider %q", *providerName)
 		}

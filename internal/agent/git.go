@@ -18,6 +18,9 @@ func executeTool(ctx context.Context, repo string, call *ToolCall) ToolResult {
 		result.Error = "git_status takes no arguments"
 	default:
 		output, err := gitStatus(ctx, repo)
+		if err != nil && ctx.Err() != nil {
+			err = ctx.Err()
+		}
 		if err != nil {
 			result.Error = err.Error()
 		} else {
