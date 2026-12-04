@@ -71,6 +71,11 @@ func run(ctx context.Context, opts Options, tools []tool, req Request, provider 
 			specs = append(specs, t.spec)
 		}
 	}
+	for name := range opts.Permissions {
+		if _, ok := catalog[name]; !ok {
+			return fmt.Errorf("unknown permission tool %q", name)
+		}
+	}
 	ids := make(map[string]bool)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -137,7 +142,7 @@ func cloneCall(call ToolCall) ToolCall {
 }
 
 func execute(ctx context.Context, opts Options, t tool, call ToolCall, emit func(Event) error) (ToolResult, error) {
-	decision := opts.decide(ctx, t, call)
+	decision, prepared := opts.decide(ctx, t, call)
 	allowed := decision.Allowed
 	result := ToolResult{ID: call.ID, Error: decision.Reason}
 	if err := emit(Event{Type: "permission_decision", Permission: &decision}); err != nil {
@@ -155,7 +160,11 @@ func execute(ctx context.Context, opts Options, t tool, call ToolCall, emit func
 	}
 	output, err := "", ctx.Err()
 	if err == nil {
-		output, err = t.run(ctx, opts.Workdir, call)
+		if prepared.run != nil {
+			output, err = prepared.run(ctx)
+		} else {
+			output, err = t.run(ctx, opts.Workdir, call)
+		}
 	}
 	if err != nil {
 		if ctx.Err() != nil {

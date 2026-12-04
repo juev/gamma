@@ -1,6 +1,6 @@
 # Tools and Permissions
 
-Status: interactive and headless Plan support project file inspection, Git history, and web research. Users can change mode in the TUI. The shared core enforces mode, scope, and permissions. Build actions remain target behavior.
+Status: interactive and headless clients share Plan inspection, Build actions, and permission checks. ACP, delegation, extension calls, and container acceptance remain target behavior.
 Source: agreed decisions on Plan/Build, approvals, and container execution.
 
 ## Plan and Build
@@ -12,6 +12,7 @@ Source: agreed decisions on Plan/Build, approvals, and container execution.
 - **T3a.** Default search uses Mwmbl without credentials. Default fetch uses direct GET without credentials or redirects, and connects only to public addresses. Users can select the standalone DeepSeek APIs with their DeepSeek key. Only the query or URL and operation parameters go to the selected service. For `ask`, the client sees the arguments and destination before any request. Errors do not change the selected service.
 - **T3b.** A model-operated search tool is distinct from a standalone web request. Gamma must leave a hosted tool disabled when any action it can perform requires approval or is denied. Opening a page during hosted search does not imply support for `web_fetch(url)`.
 - **T4.** Build exposes editing and `shell` for builds, tests, and project scripts. Running a test to check a hypothesis also requires switching to Build.
+- **T4a.** Build's `edit` replaces one exact, unique text span in a regular project file. It previews the diff and refuses to overwrite a file that has changed since the preview. `shell` runs the displayed command with `/bin/sh` in the displayed working directory. Both default to `ask`. A new headless session can select Build explicitly with `--mode build`; it cannot answer approval requests.
 
 ## Permission checks
 

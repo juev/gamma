@@ -146,7 +146,7 @@ func TestResumeDoesNotReportRefusedToolsAsInterrupted(t *testing.T) {
 	resume := providerFunc(func(_ context.Context, req agent.Request, _ func(agent.Event) error) error {
 		want := []agent.Message{
 			{Role: "user", Content: "Inspect"},
-			{Role: "assistant", Content: "Tool shell returned:\nError: unknown tool: shell"},
+			{Role: "assistant", Content: "Tool shell returned:\nError: shell is unavailable in plan mode"},
 		}
 		if !reflect.DeepEqual(req.Previous, want) {
 			t.Fatalf("restored context = %+v, want %+v", req.Previous, want)

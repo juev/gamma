@@ -111,7 +111,7 @@ func TestRunToolRefusalsReachProvider(t *testing.T) {
 		name, repo, want string
 		call             agent.ToolCall
 	}{
-		{"unknown tool", repo, "unknown tool: shell", agent.ToolCall{ID: "1", Name: "shell"}},
+		{"unknown tool", repo, "unknown tool: unregistered", agent.ToolCall{ID: "1", Name: "unregistered"}},
 		{"unexpected arguments", repo, "git_status takes no arguments", agent.ToolCall{ID: "1", Name: "git_status", Args: map[string]json.RawMessage{"flags": json.RawMessage(`["--ignored"]`)}}},
 		{"clean filter", repo, "refuses repositories with Git clean or process filters", agent.ToolCall{ID: "1", Name: "git_status"}},
 		{"not a repository", t.TempDir(), "not a git repository", agent.ToolCall{ID: "1", Name: "git_status"}},

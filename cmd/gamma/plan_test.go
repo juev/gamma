@@ -114,8 +114,8 @@ func TestPlanRejectsInvalidInputs(t *testing.T) {
 		{"git_log", `{"flags":["-p"]}`, "unknown field"},
 		{"git_show", `{"revision":"--help"}`, "invalid commit revision"},
 		{"git_blame", `{"path":"clean.txt","start_line":8,"end_line":1}`, "line range"},
-		{"shell", `{}`, "unknown tool"},
-		{"edit", `{}`, "unknown tool"},
+		{"shell", `{}`, "unavailable in plan mode"},
+		{"edit", `{}`, "unavailable in plan mode"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.tool+tc.refusal, func(t *testing.T) {

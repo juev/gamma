@@ -24,6 +24,8 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 	name := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
 	model := flags.String("model", "", "model for the OpenAI provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
+	permissions := make(permissions)
+	flags.Func("permission", "override a tool policy: TOOL=allow, TOOL=ask, or TOOL=deny", permissions.set)
 	resume := flags.String("resume", "", "continue a saved session by ID")
 	branchID := flags.String("branch", "", "select a saved branch when resuming")
 	if err := flags.Parse(args); err != nil {
@@ -138,7 +140,12 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			}
 		}
 		current.Prompt = prompt
-		opts := agent.Options{Workdir: branch.meta.Workdir, Mode: current.Mode, Web: web}
+		opts := agent.Options{
+			Workdir: branch.meta.Workdir, Mode: current.Mode, Web: web, Permissions: permissions,
+			Approve: func(ctx context.Context, action agent.Action) (bool, error) {
+				return interactiveApproval(ctx, action, lines, out)
+			},
+		}
 		req := agent.Request{Prompt: prompt, Previous: branch.previous}
 		err = runInteractiveTurn(ctx, interrupts, branch, current, opts, req, provider, out, stderr)
 		provider = nil
