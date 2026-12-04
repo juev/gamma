@@ -10,7 +10,7 @@ Source: agreed connection options and provider documentation.
 | OpenAI API | OpenAI API key | Responses API |
 | ChatGPT | [Sign in with ChatGPT for local open-source apps](https://developers.openai.com/siwc/token-sharing-open-source) | Responses API with plan access |
 | Anthropic API | Anthropic API key | Messages API |
-| OpenRouter | [OAuth PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth); the exchange returns a user API key | OpenRouter |
+| OpenRouter | [OAuth PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth); `gamma auth openrouter` uses a loopback callback and saves the returned key outside the journal | OpenRouter Chat Completions |
 | Custom endpoint | `base_url`, model name, and an optional key for this connection | OpenAI Chat Completions |
 
 Gamma also offers DeepSeek as a separate Responses-compatible connection, using `DEEPSEEK_API_KEY`. A live DeepSeek run verifies the shared Responses transport, not authentication or model behavior at `api.openai.com`.

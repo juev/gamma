@@ -29,6 +29,9 @@ var connectionName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 var connectionKeyEnv = regexp.MustCompile(`^GAMMA_KEY_[A-Z][A-Z0-9_]*$`)
 
 func connectSelection(current *savedTurn, existing bool, builtin providerFactory, diagnostics io.Writer) (agent.Provider, string, error) {
+	if current.Provider == "openrouter" && (!existing || !strings.HasPrefix(current.Recipient, "chat:")) {
+		return connectOpenRouter(current, existing)
+	}
 	if !existing || current.Recipient == "" {
 		switch current.Provider {
 		case "echo", "git-demo", "openai", "deepseek", "anthropic":
@@ -91,16 +94,9 @@ func loadConnection(name string) (connection, error) {
 	if !connectionName.MatchString(name) {
 		return connection{}, errors.New("invalid connection name")
 	}
-	dir := os.Getenv("XDG_CONFIG_HOME")
-	if dir == "" {
-		var err error
-		dir, err = os.UserConfigDir()
-		if err != nil {
-			return connection{}, errors.New("could not locate user configuration")
-		}
-	}
-	if !filepath.IsAbs(dir) {
-		return connection{}, errors.New("user configuration directory must be absolute")
+	dir, err := userConfigDir()
+	if err != nil {
+		return connection{}, err
 	}
 	path := filepath.Join(dir, "gamma", "connections.json")
 	info, err := os.Lstat(path)
@@ -131,6 +127,21 @@ func loadConnection(name string) (connection, error) {
 		return connection{}, fmt.Errorf("unknown provider %q", name)
 	}
 	return conf, nil
+}
+
+func userConfigDir() (string, error) {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		var err error
+		dir, err = os.UserConfigDir()
+		if err != nil {
+			return "", errors.New("could not locate user configuration")
+		}
+	}
+	if !filepath.IsAbs(dir) {
+		return "", errors.New("user configuration directory must be absolute")
+	}
+	return dir, nil
 }
 
 func chatEndpoint(base string) (string, error) {

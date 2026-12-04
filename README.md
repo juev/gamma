@@ -46,6 +46,15 @@ This sends the prompt and tool results to `api.deepseek.com`, without using `OPE
 
 For Anthropic, supply `ANTHROPIC_API_KEY` and use `--provider anthropic --model YOUR_MODEL`. This sends the prompt and tool results to `api.anthropic.com` using the streaming Messages API. Gamma supports text and client-side tools on this connection; it does not select another credential or model on errors.
 
+For OpenRouter, authorize Gamma once in a browser on the same machine:
+
+```sh
+./gamma auth openrouter
+./gamma run --provider openrouter --model PROVIDER/MODEL 'Call git_status and describe the changes.'
+```
+
+Open the URL printed by `auth` and review the account and spending terms before approving. The sign-in listener is bound only to loopback. Gamma saves the returned OpenRouter API key in an owner-only file (`0600`) under `gamma/credentials` in the user configuration directory (`$XDG_CONFIG_HOME` if set). Keep that directory outside the project. Sessions store a fingerprint, not the key. The new key is used on future launches; signing in again replaces the saved key locally but does not revoke the old key at OpenRouter. Sessions pinned to a different key will not send history on resume. A revoked key fails explicitly without switching accounts. This flow does not take `OPENROUTER_API_KEY` from the environment.
+
 Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or Git command and exits with status 130 without starting another model step.
 
 In Plan, `web_search` sends its query to Mwmbl and `web_fetch` reads a public URL directly. Neither requires a key. With `--web-backend deepseek`, the standalone DeepSeek APIs receive the query or URL instead. This requires `DEEPSEEK_API_KEY`, and successful requests can incur charges. The selection applies to the current launch.
