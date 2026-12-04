@@ -52,6 +52,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	providerName := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
 	model := flags.String("model", "", "model for the OpenAI provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
+	mode := flags.String("mode", string(agent.Plan), "mode for a new session: plan or build")
+	permissions := make(permissions)
+	flags.Func("permission", "override a tool policy: TOOL=allow, TOOL=ask, or TOOL=deny", permissions.set)
 	save := flags.Bool("save", false, "save this turn to a new session")
 	resume := flags.String("resume", "", "continue a saved session by ID")
 	branchID := flags.String("branch", "", "select a saved branch when resuming")
@@ -71,7 +74,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	flags.Visit(func(f *flag.Flag) {
 		if *resume == "" && f.Name == "resume" {
 			incompatible = "--resume requires a session ID"
-		} else if *resume != "" && (f.Name == "save" && *save || f.Name == "repo" || f.Name == "provider" || f.Name == "model") {
+		} else if *resume != "" && (f.Name == "save" && *save || f.Name == "repo" || f.Name == "provider" || f.Name == "model" || f.Name == "mode") {
 			incompatible = fmt.Sprintf("--resume cannot be combined with --%s", f.Name)
 		}
 	})
@@ -81,13 +84,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	if *branchID != "" && *resume == "" {
 		return errors.New("--branch requires --resume")
 	}
+	if agent.Mode(*mode) != agent.Plan && agent.Mode(*mode) != agent.Build {
+		return fmt.Errorf("unknown mode %q", *mode)
+	}
 	web, err := selectWeb(*webBackend)
 	if err != nil {
 		return err
 	}
 
 	req := agent.Request{Prompt: flags.Arg(0)}
-	current := savedTurn{Prompt: req.Prompt, Provider: *providerName, Model: *model, Mode: agent.Plan}
+	current := savedTurn{Prompt: req.Prompt, Provider: *providerName, Model: *model, Mode: agent.Mode(*mode)}
 	workdir := *repo
 	var branch savedBranch
 	if *resume != "" {
@@ -119,6 +125,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			_, err := io.WriteString(stdout, event.Text)
 			return err
 		}
+		if event.Permission != nil && !event.Permission.Allowed {
+			_, err := fmt.Fprintf(stderr, "gamma: %s: %s\n", terminalText(event.Permission.Tool), terminalText(event.Permission.Reason))
+			return err
+		}
 		return nil
 	}
 	if *save {
@@ -129,7 +139,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		}
 		defer branch.writer.Close()
 	}
-	opts := agent.Options{Workdir: workdir, Mode: current.Mode, Web: web}
+	opts := agent.Options{Workdir: workdir, Mode: current.Mode, Web: web, Permissions: permissions}
 	if branch.writer != nil {
 		opts.Workdir = branch.meta.Workdir
 		return branch.run(ctx, current, opts, req, provider, emit, stderr, *save)

@@ -35,6 +35,7 @@ type Action struct {
 	Workdir     string
 	Arguments   string // JSON object
 	Destination string
+	Preview     string
 }
 
 type PermissionDecision struct {
@@ -62,6 +63,12 @@ type tool struct {
 	permission  Permission
 	destination func(ToolCall) (string, error)
 	run         func(context.Context, string, ToolCall) (string, error)
+	prepare     func(context.Context, string, ToolCall) (preparedTool, error)
+}
+
+type preparedTool struct {
+	action Action
+	run    func(context.Context) (string, error)
 }
 
 var builtins = []tool{
@@ -93,6 +100,20 @@ var builtins = []tool{
 		`{"type":"object","properties":{"path":{"type":["string","null"]},"revision":{"type":"string"}},"required":["path","revision"],"additionalProperties":false}`, gitShow),
 	readOnlyTool("git_blame", "Identify commits for lines in a committed file. Null revision means HEAD; null line bounds select the first 200 lines.",
 		`{"type":"object","properties":{"path":{"type":"string"},"revision":{"type":["string","null"]},"start_line":{"type":["integer","null"]},"end_line":{"type":["integer","null"]}},"required":["path","revision","start_line","end_line"],"additionalProperties":false}`, gitBlame),
+	{
+		spec: ToolSpec{
+			Name: "edit", Description: "Replace one exact, unique text span in an existing project file. Preview the diff before approval.",
+			Parameters: `{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`,
+		},
+		buildOnly: true, permission: Ask, prepare: prepareEdit,
+	},
+	{
+		spec: ToolSpec{
+			Name: "shell", Description: "Run a command in the project working directory with /bin/sh.",
+			Parameters: `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`,
+		},
+		buildOnly: true, permission: Ask, prepare: prepareShell,
+	},
 }
 
 const searchSchema = `{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":["integer","null"]}},"required":["query","limit"],"additionalProperties":false}`
@@ -140,33 +161,49 @@ func (o Options) permission(t tool) Permission {
 	return t.permission
 }
 
-func (o Options) decide(ctx context.Context, t tool, call ToolCall) PermissionDecision {
+func (o Options) decide(ctx context.Context, t tool, call ToolCall) (PermissionDecision, preparedTool) {
 	decision := PermissionDecision{ID: call.ID, Tool: call.Name}
-	if t.run == nil {
+	if t.run == nil && t.prepare == nil {
 		decision.Reason = "unknown tool: " + call.Name
-		return decision
+		return decision, preparedTool{}
 	}
 	if decision.Reason = o.available(t); decision.Reason != "" {
-		return decision
+		return decision, preparedTool{}
 	}
 	decision.Rule = o.permission(t)
 	switch decision.Rule {
 	case Allow:
-		decision.Allowed = true
 	case Ask:
-		decision.Reason = o.ask(ctx, t, call)
-		decision.Allowed = decision.Reason == ""
+		if o.Approve == nil {
+			decision.Reason = "approval required, but no approval channel is available"
+		}
 	case Deny:
 		decision.Reason = "permission denied"
 	default:
 		decision.Reason = "invalid tool permission"
 	}
-	return decision
+	if decision.Reason != "" {
+		return decision, preparedTool{}
+	}
+	var prepared preparedTool
+	if t.prepare != nil {
+		var err error
+		prepared, err = t.prepare(ctx, o.Workdir, call)
+		if err != nil {
+			decision.Reason = err.Error()
+			return decision, preparedTool{}
+		}
+	}
+	if decision.Rule == Ask {
+		decision.Reason = o.ask(ctx, t, call, prepared.action)
+	}
+	decision.Allowed = decision.Reason == ""
+	return decision, prepared
 }
 
-func (o Options) ask(ctx context.Context, t tool, call ToolCall) string {
-	if o.Approve == nil {
-		return "approval required, but no approval channel is available"
+func (o Options) ask(ctx context.Context, t tool, call ToolCall, action Action) string {
+	if err := ctx.Err(); err != nil {
+		return err.Error()
 	}
 	args := "{}"
 	if len(call.Args) != 0 {
@@ -176,7 +213,10 @@ func (o Options) ask(ctx context.Context, t tool, call ToolCall) string {
 		}
 		args = string(raw)
 	}
-	action := Action{Tool: call.Name, Workdir: o.Workdir, Arguments: args}
+	action.Tool, action.Arguments = call.Name, args
+	if action.Workdir == "" {
+		action.Workdir = o.Workdir
+	}
 	if t.destination != nil {
 		dest, err := t.destination(call)
 		if err != nil {

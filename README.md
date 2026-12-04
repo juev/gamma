@@ -17,6 +17,8 @@ go build -o gamma ./cmd/gamma
 
 Run `./gamma` to start an interactive session in Plan. Enter a prompt, then use `/build` or `/plan` to change modes in the same conversation. Press `Ctrl+C` to cancel the active turn or enter `/quit` to exit. Gamma automatically saves the conversation and prints its ID on stderr. Run `./gamma --resume SESSION_ID` to reopen it, including its mode.
 
+In Build, Gamma shows the exact proposed command or file diff before running it. Type `yes` to approve one action. A new headless session can use `gamma run --mode build`. Headless runs have no approval channel, so an action marked `ask` is skipped. Use `--permission TOOL=allow`, `--permission TOOL=ask`, or `--permission TOOL=deny` to set a rule for either client for the current launch.
+
 With `git` on `PATH`, try the offline Git demo from the current directory or select a working directory with `--repo`:
 
 ```sh
