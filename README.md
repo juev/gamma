@@ -86,6 +86,10 @@ Use `--project-files` on either client to include the workspace's root `AGENTS.m
 
 With that flag enabled, `/skill review inspect errors` reads `.gamma/skills/review/SKILL.md` and appends the user's input. `/command review inspect errors` reads `.gamma/commands/review.md` and substitutes the input literally for `{{args}}`. Pass the entire slash command as one quoted prompt to `gamma run`. Skills and templates are plain UTF-8 Markdown, never executed. Gamma does not follow final-file symlinks, load files outside the selected workspace, or change tool permissions based on file content. Guidance is refreshed for each turn and is not written directly to the journal; an explicitly expanded skill or command is saved as the turn's prompt if session saving is enabled.
 
+### Project executable declarations
+
+In the interactive client, `/extensions` or `/reload` lists plugin, hook and local MCP declarations from `.gamma/extensions.json` without starting them. For an explicit launch check, enter `/build`, then `/run-extension NAME`. Gamma shows the manifest source, executable, arguments and digest before asking for `yes`. Only the selected executable runs, with your OS permissions; this is not a sandbox or an MCP/plugin connection. See [the manifest format](docs/spec/extensions.md#loading-and-reloading).
+
 ### Save and resume a CLI session
 
 `gamma run` saves no history unless you ask it to. Start a saved session with `--save` and use the ID printed on stderr to continue:

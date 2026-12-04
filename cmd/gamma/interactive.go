@@ -127,6 +127,11 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			continue
 		case "/quit":
 			return nil
+		case "/extensions", "/reload":
+			if err := listProjectExtensions(branch.meta.Workdir, out); err != nil {
+				fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
+			}
+			continue
 		case "/compact":
 			compactCtx, stop := interruptContext(ctx, interrupts)
 			changed, err := branch.compact(compactCtx, current, "", nil, connect, stderr)
@@ -154,6 +159,27 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 			continue
 		}
 		fields := strings.Fields(prompt)
+		if fields[0] == "/run-extension" {
+			if len(fields) != 2 {
+				fmt.Fprintln(stderr, "gamma: usage: /run-extension NAME")
+				continue
+			}
+			if current.Mode != agent.Build {
+				fmt.Fprintln(stderr, "gamma: use /build before running a project extension")
+				continue
+			}
+			runCtx, stop := interruptContext(ctx, interrupts)
+			err := runProjectExtension(runCtx, branch.meta.Workdir, fields[1], func(ctx context.Context, action agent.Action) (bool, error) {
+				return interactiveApproval(ctx, action, lines, out)
+			})
+			stop()
+			if err != nil {
+				fmt.Fprintln(stderr, "gamma:", terminalText(err.Error()))
+			} else if _, err := fmt.Fprintln(out, "Project extension finished."); err != nil {
+				return err
+			}
+			continue
+		}
 		if fields[0] == "/model" {
 			candidate := current
 			candidate.Prompt = ""
