@@ -1,6 +1,6 @@
 # Runtime and Clients
 
-Status: v1 target contract.
+Status: the interactive TUI and headless CLI share the agent loop and support cancellation. ACP and subagents remain target behavior.
 Source: agreed decisions on the local harness, clients, and subagents.
 
 ## Entry points and agent loop

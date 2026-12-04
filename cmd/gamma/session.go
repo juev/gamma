@@ -23,6 +23,8 @@ type savedTurn struct {
 
 type savedBranch struct {
 	meta     session.Session
+	store    session.Store
+	id       string
 	writer   *session.Writer
 	last     savedTurn
 	previous []agent.Message
@@ -39,7 +41,7 @@ func createSavedBranch(workdir string) (savedBranch, error) {
 		return savedBranch{}, err
 	}
 	writer, err := store.OpenWriter(meta.ID, meta.InitialBranchID)
-	return savedBranch{meta: meta, writer: writer}, err
+	return savedBranch{meta: meta, store: store, id: meta.InitialBranchID, writer: writer}, err
 }
 
 func openSavedBranch(id, branchID string) (savedBranch, error) {
@@ -58,16 +60,21 @@ func openSavedBranch(id, branchID string) (savedBranch, error) {
 	if err != nil {
 		return savedBranch{}, err
 	}
-	branch := savedBranch{meta: meta, writer: writer}
-	entries, err := store.History(meta.ID, branchID)
-	if err == nil {
-		err = branch.restore(entries)
-	}
-	if err != nil {
+	branch := savedBranch{meta: meta, store: store, id: branchID, writer: writer}
+	if err := branch.reload(); err != nil {
 		_ = writer.Close()
 		return savedBranch{}, err
 	}
 	return branch, nil
+}
+
+func (s *savedBranch) reload() error {
+	entries, err := s.store.History(s.meta.ID, s.id)
+	if err != nil {
+		return err
+	}
+	s.last, s.previous, s.unknown = savedTurn{}, nil, nil
+	return s.restore(entries)
 }
 
 func (s *savedBranch) restore(entries []session.HistoryEntry) error {
@@ -82,14 +89,25 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 	}
 	for _, entry := range entries {
 		switch entry.Kind {
-		case "turn_start":
+		case "session_selection", "turn_start":
 			finish()
 			var turn savedTurn
 			if err := json.Unmarshal(entry.Data, &turn); err != nil {
 				return fmt.Errorf("decode saved turn: %w", err)
 			}
 			s.last = turn
-			s.previous = append(s.previous, agent.Message{Role: "user", Content: turn.Prompt})
+			if entry.Kind == "turn_start" {
+				s.previous = append(s.previous, agent.Message{Role: "user", Content: turn.Prompt})
+			}
+		case "mode_change":
+			var mode agent.Mode
+			if err := json.Unmarshal(entry.Data, &mode); err != nil {
+				return fmt.Errorf("decode saved mode: %w", err)
+			}
+			if mode != agent.Plan && mode != agent.Build {
+				return fmt.Errorf("invalid saved mode %q", mode)
+			}
+			s.last.Mode = mode
 		case "text":
 			var text string
 			if err := json.Unmarshal(entry.Data, &text); err != nil {
@@ -139,6 +157,9 @@ func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 	slices.Sort(s.unknown)
 	if s.last.Provider == "" {
 		return errors.New("session has no saved turn")
+	}
+	if s.last.Mode == "" {
+		s.last.Mode = agent.Plan
 	}
 	return nil
 }
