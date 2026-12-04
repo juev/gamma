@@ -45,6 +45,18 @@ Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or 
 
 Resuming uses the saved provider, model, and working directory. Supply the provider's credentials again if needed. If a stopped turn left a tool call without a result, Gamma reports it on stderr and does not replay the call. JSON output on stdout keeps the same event format.
 
+### Branch session history
+
+Inspect the session history, fork from the latest completed turn, and continue the new branch:
+
+```sh
+./gamma session history SESSION_ID
+BRANCH_ID=$(./gamma session fork SESSION_ID)
+./gamma run --resume SESSION_ID --branch "$BRANCH_ID" 'Explore another approach'
+```
+
+`session history` emits JSONL with each entry's `branch_id` and `id`. Use `session fork --branch BRANCH_ID --at ENTRY_ID SESSION_ID` to fork from a specific record in that journal. A fork shares the saved history through that record and does not copy the working directory.
+
 Run `go test ./...` with Git installed. Tests use only temporary repositories and a local HTTP fixture; CI runs them with loopback as the only network interface.
 
 ## License

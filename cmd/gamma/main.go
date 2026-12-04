@@ -30,8 +30,11 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider agent.Provider) error {
+	if len(args) > 0 && args[0] == "session" {
+		return runSession(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "run" {
-		return errors.New("usage: gamma run [options] <prompt>")
+		return errors.New("usage: gamma run [options] <prompt> or gamma session <history|fork>")
 	}
 	flags := flag.NewFlagSet("gamma run", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -41,6 +44,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	model := flags.String("model", "", "model for the OpenAI provider")
 	save := flags.Bool("save", false, "save this turn to a new session")
 	resume := flags.String("resume", "", "continue a saved session by ID")
+	branchID := flags.String("branch", "", "select a saved branch when resuming")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -64,6 +68,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	if incompatible != "" {
 		return errors.New(incompatible)
 	}
+	if *branchID != "" && *resume == "" {
+		return errors.New("--branch requires --resume")
+	}
 
 	req := agent.Request{Prompt: flags.Arg(0)}
 	current := savedTurn{Prompt: req.Prompt, Provider: *providerName, Model: *model, Mode: "plan"}
@@ -71,7 +78,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	var branch savedBranch
 	if *resume != "" {
 		var err error
-		branch, err = openSavedBranch(*resume)
+		branch, err = openSavedBranch(*resume, *branchID)
 		if err != nil {
 			return err
 		}

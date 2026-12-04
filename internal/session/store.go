@@ -94,18 +94,6 @@ func (s Store) Load(id string) (Session, error) {
 	return meta, nil
 }
 
-func (s Store) CreateBranch(sessionID string) (string, error) {
-	id := rand.Text()
-	path, err := s.journalPath(sessionID, id)
-	if err != nil {
-		return "", err
-	}
-	if err := createJournal(path); err != nil {
-		return "", err
-	}
-	return id, nil
-}
-
 func (s Store) journalPath(sessionID, branchID string) (string, error) {
 	if !validID(sessionID) || !validID(branchID) {
 		return "", errInvalidID

@@ -81,7 +81,7 @@ func TestResumeUsesCurrentWorkspaceAndSavedSelection(t *testing.T) {
 	if !strings.Contains(stdout.String(), "?? new.txt") || strings.Contains(stdout.String(), " M changed.txt") || stderr.Len() != 0 {
 		t.Fatalf("resume did not read the current worktree: stdout %q, stderr %q", &stdout, &stderr)
 	}
-	branch, err := openSavedBranch(id)
+	branch, err := openSavedBranch(id, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestResumeAfterProcessDiesDuringTool(t *testing.T) {
 func TestSessionCLIInChild(t *testing.T) {
 	var provider agent.Provider
 	switch os.Getenv(sessionProcess) {
-	case "save":
+	case "save", "run":
 	case "resume":
 		provider = providerFunc(func(_ context.Context, req agent.Request, emit func(agent.Event) error) error {
 			want := []agent.Message{{Role: "user", Content: "Inspect"}, {Role: "assistant", Content: "Inspect\n"}}

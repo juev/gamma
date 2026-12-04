@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -41,7 +42,7 @@ func createSavedBranch(workdir string) (savedBranch, error) {
 	return savedBranch{meta: meta, writer: writer}, err
 }
 
-func openSavedBranch(id string) (savedBranch, error) {
+func openSavedBranch(id, branchID string) (savedBranch, error) {
 	store, err := session.NewStore()
 	if err != nil {
 		return savedBranch{}, err
@@ -50,12 +51,15 @@ func openSavedBranch(id string) (savedBranch, error) {
 	if err != nil {
 		return savedBranch{}, err
 	}
-	writer, err := store.OpenWriter(meta.ID, meta.InitialBranchID)
+	if branchID == "" {
+		branchID = meta.InitialBranchID
+	}
+	writer, err := store.OpenWriter(meta.ID, branchID)
 	if err != nil {
 		return savedBranch{}, err
 	}
 	branch := savedBranch{meta: meta, writer: writer}
-	entries, err := store.Read(meta.ID, meta.InitialBranchID)
+	entries, err := store.History(meta.ID, branchID)
 	if err == nil {
 		err = branch.restore(entries)
 	}
@@ -66,7 +70,7 @@ func openSavedBranch(id string) (savedBranch, error) {
 	return branch, nil
 }
 
-func (s *savedBranch) restore(entries []session.Entry) error {
+func (s *savedBranch) restore(entries []session.HistoryEntry) error {
 	pending := make(map[string]string)
 	finish := func() {
 		for id, name := range pending {
@@ -167,5 +171,72 @@ func (s savedBranch) run(ctx context.Context, turn savedTurn, req agent.Request,
 		return err
 	}
 	_, err = s.writer.Append("turn_end", nil)
+	return err
+}
+
+func runSession(args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || (args[0] != "history" && args[0] != "fork") {
+		return errors.New("usage: gamma session <history|fork> [options] <session-id>")
+	}
+	action := args[0]
+	flags := flag.NewFlagSet("gamma session "+action, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	branchID := flags.String("branch", "", "select the source branch (default: initial branch)")
+	var at uint64
+	if action == "fork" {
+		flags.Uint64Var(&at, "at", 0, "source entry ID (default: latest completed turn)")
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 1 || flags.Arg(0) == "" {
+		return fmt.Errorf("session %s requires one session ID", action)
+	}
+	store, err := session.NewStore()
+	if err != nil {
+		return err
+	}
+	meta, err := store.Load(flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	source := *branchID
+	if source == "" {
+		source = meta.InitialBranchID
+	}
+	if action == "fork" && at != 0 {
+		return printFork(store, meta.ID, source, at, stdout)
+	}
+	history, err := store.History(meta.ID, source)
+	if err != nil {
+		return err
+	}
+	if action == "history" {
+		encoder := json.NewEncoder(stdout)
+		for _, entry := range history {
+			if err := encoder.Encode(entry); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		entry := history[i]
+		if entry.Kind == "turn_end" && entry.BranchID == source {
+			return printFork(store, meta.ID, source, entry.ID, stdout)
+		}
+	}
+	return errors.New("session branch has no completed turn to fork")
+}
+
+func printFork(store session.Store, sessionID, branchID string, at uint64, stdout io.Writer) error {
+	id, err := store.Fork(sessionID, branchID, at)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, id)
 	return err
 }

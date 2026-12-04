@@ -17,10 +17,6 @@ const writerProcess = "GAMMA_TEST_SESSION_WRITER"
 func TestBranchWriterGateAcrossProcesses(t *testing.T) {
 	store, meta := newSession(t)
 	branchID := meta.InitialBranchID
-	otherBranch, err := store.CreateBranch(meta.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldBranchWriterInChild$", "--", meta.ID, branchID)
@@ -56,12 +52,16 @@ func TestBranchWriterGateAcrossProcesses(t *testing.T) {
 	}
 	assertEntries(t, store, meta.ID, branchID, "from child")
 
+	otherBranch, err := store.Fork(meta.ID, branchID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sibling, err := store.OpenWriter(meta.ID, otherBranch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer sibling.Close()
-	appendEvent(t, sibling, 1, "from parent")
+	appendEvent(t, sibling, 2, "from parent")
 
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
@@ -76,7 +76,11 @@ func TestBranchWriterGateAcrossProcesses(t *testing.T) {
 	defer writer.Close()
 	appendEvent(t, writer, 2, "after crash")
 	assertEntries(t, store, meta.ID, branchID, "from child", "after crash")
-	assertEntries(t, store, meta.ID, otherBranch, "from parent")
+	history, err := store.History(meta.ID, otherBranch)
+	if err != nil || len(history) != 2 || string(history[0].Data) != `"from child"` ||
+		string(history[1].Data) != `"from parent"` {
+		t.Fatalf("unexpected sibling history: %v, %v", history, err)
+	}
 }
 
 func TestHoldBranchWriterInChild(t *testing.T) {
