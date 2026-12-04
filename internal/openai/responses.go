@@ -73,10 +73,10 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 
 	type functionTool struct {
 		Type        string          `json:"type"`
-		Name        string          `json:"name"`
-		Description string          `json:"description"`
-		Parameters  json.RawMessage `json:"parameters"`
-		Strict      bool            `json:"strict"`
+		Name        string          `json:"name,omitempty"`
+		Description string          `json:"description,omitempty"`
+		Parameters  json.RawMessage `json:"parameters,omitempty"`
+		Strict      bool            `json:"strict,omitempty"`
 	}
 	var tools []functionTool
 	for _, spec := range turn.Tools {
@@ -84,6 +84,10 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 			Type: "function", Name: spec.Name, Description: spec.Description,
 			Parameters: json.RawMessage(spec.Parameters), Strict: true,
 		})
+	}
+	hosted := turn.HostedWebSearch && p.endpoint == Endpoint && (p.model == "gpt-6.2-astra" || p.model == "gpt-5.4")
+	if hosted {
+		tools = append(tools, functionTool{Type: "web_search"})
 	}
 	body, err := json.Marshal(struct {
 		Model           string            `json:"model"`
@@ -127,7 +131,7 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 	if media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || media != "text/event-stream" {
 		return errors.New("Responses: expected text/event-stream")
 	}
-	output, err := readResponse(resp.Body, emit)
+	output, err := readResponse(resp.Body, hosted, emit)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -138,7 +142,7 @@ func (p *Provider) Stream(ctx context.Context, turn agent.Request, emit func(age
 	return nil
 }
 
-func readResponse(body io.Reader, emit func(agent.Event) error) ([]json.RawMessage, error) {
+func readResponse(body io.Reader, hosted bool, emit func(agent.Event) error) ([]json.RawMessage, error) {
 	const maxFrame = 1 << 20
 	scanner := bufio.NewScanner(io.LimitReader(body, 8<<20))
 	scanner.Buffer(make([]byte, 4096), maxFrame)
@@ -183,7 +187,7 @@ func readResponse(body io.Reader, emit func(agent.Event) error) ([]json.RawMessa
 			if event.Response.Status != "completed" || event.Response.Output == nil {
 				return nil, errors.New("Responses: invalid completed response")
 			}
-			return event.Response.Output, emitCalls(event.Response.Output, emit)
+			return event.Response.Output, emitOutput(event.Response.Output, hosted, emit)
 		case "response.failed":
 			return nil, errors.New("Responses: response failed")
 		case "response.incomplete":
@@ -198,8 +202,9 @@ func readResponse(body io.Reader, emit func(agent.Event) error) ([]json.RawMessa
 	return nil, errors.New("Responses: stream ended before response.completed")
 }
 
-func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
+func emitOutput(output []json.RawMessage, hosted bool, emit func(agent.Event) error) error {
 	var calls []agent.ToolCall
+	var activity []agent.HostedWebActivity
 	ids := make(map[string]bool)
 	for _, raw := range output {
 		var item struct {
@@ -213,7 +218,26 @@ func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
 			return errors.New("Responses: invalid output item")
 		}
 		switch item.Type {
-		case "message", "reasoning":
+		case "message":
+			if hosted {
+				sources, err := citations(raw)
+				if err != nil {
+					return err
+				}
+				if len(sources) > 0 {
+					activity = append(activity, agent.HostedWebActivity{Action: "citations", Sources: sources})
+				}
+			}
+		case "reasoning":
+		case "web_search_call":
+			if !hosted {
+				return errors.New("Responses: hosted web search is disabled")
+			}
+			a, err := readHostedWeb(raw)
+			if err != nil {
+				return err
+			}
+			activity = append(activity, a)
 		case "function_call":
 			call := agent.ToolCall{ID: item.CallID, Name: item.Name}
 			if (item.Status != "" && item.Status != "completed") ||
@@ -225,6 +249,11 @@ func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
 			calls = append(calls, call)
 		default:
 			return errors.New("Responses: unsupported output item")
+		}
+	}
+	for i := range activity {
+		if err := emit(agent.Event{Type: "hosted_web_search", HostedWeb: &activity[i]}); err != nil {
+			return err
 		}
 	}
 	for i := range calls {

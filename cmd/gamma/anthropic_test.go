@@ -15,14 +15,15 @@ import (
 	"time"
 )
 
-type messagesFixtureTransport struct {
-	local *url.URL
-	next  http.RoundTripper
+type providerFixtureTransport struct {
+	endpoint string
+	local    *url.URL
+	next     http.RoundTripper
 }
 
-func (f messagesFixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.String() != "https://api.anthropic.com/v1/messages" {
-		return nil, fmt.Errorf("unexpected Anthropic destination")
+func (f providerFixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.String() != f.endpoint {
+		return nil, fmt.Errorf("unexpected provider destination")
 	}
 	local := *f.local
 	local.Path = req.URL.Path
@@ -33,6 +34,11 @@ func (f messagesFixtureTransport) RoundTrip(req *http.Request) (*http.Response, 
 
 func useMessagesFixture(t *testing.T, h http.Handler) {
 	t.Helper()
+	useProviderFixture(t, "https://api.anthropic.com/v1/messages", h)
+}
+
+func useProviderFixture(t *testing.T, endpoint string, h http.Handler) {
+	t.Helper()
 	server := httptest.NewServer(h)
 	t.Cleanup(server.Close)
 	u, err := url.Parse(server.URL)
@@ -40,7 +46,7 @@ func useMessagesFixture(t *testing.T, h http.Handler) {
 		t.Fatal(err)
 	}
 	original := http.DefaultTransport
-	http.DefaultTransport = messagesFixtureTransport{u, original}
+	http.DefaultTransport = providerFixtureTransport{endpoint, u, original}
 	t.Cleanup(func() { http.DefaultTransport = original })
 }
 

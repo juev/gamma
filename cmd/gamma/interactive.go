@@ -25,6 +25,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 	name := flags.String("provider", "echo", "built-in provider or named connection")
 	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
+	hostedWeb := flags.Bool("hosted-web-search", false, "allow hosted search on supported OpenAI models when both web permissions allow")
 	permissions := make(permissions)
 	flags.Func("permission", "override a tool policy: TOOL=allow, TOOL=ask, or TOOL=deny", permissions.set)
 	resume := flags.String("resume", "", "continue a saved session by ID")
@@ -179,6 +180,7 @@ func runInteractive(ctx context.Context, args []string, in io.Reader, out, stder
 		current.Prompt = prompt
 		opts := agent.Options{
 			Workdir: branch.meta.Workdir, Mode: current.Mode, Web: web, Permissions: permissions,
+			HostedWebSearch: *hostedWeb,
 			Approve: func(ctx context.Context, action agent.Action) (bool, error) {
 				return interactiveApproval(ctx, action, lines, out)
 			},
@@ -271,6 +273,8 @@ func runInteractiveTurn(ctx context.Context, interrupts <-chan os.Signal, branch
 		case "tool_call_start":
 			_, err := fmt.Fprintf(out, "\n[%s]\n", terminalText(event.Call.Name))
 			return err
+		case "hosted_web_search":
+			return printHostedWeb(out, event.HostedWeb)
 		case "permission_decision":
 			if !event.Permission.Allowed {
 				_, err := fmt.Fprintf(out, "\n[%s: %s]\n", terminalText(event.Permission.Tool), terminalText(event.Permission.Reason))
@@ -279,6 +283,18 @@ func runInteractiveTurn(ctx context.Context, interrupts <-chan os.Signal, branch
 		}
 		return nil
 	}, stderr, false)
+}
+
+func printHostedWeb(out io.Writer, activity *agent.HostedWebActivity) error {
+	if _, err := fmt.Fprintf(out, "\n[OpenAI hosted web: %s]\n", terminalText(activity.Action)); err != nil {
+		return err
+	}
+	for _, source := range activity.Sources {
+		if _, err := fmt.Fprintln(out, terminalText(source)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func terminalText(text string) string {

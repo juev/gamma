@@ -53,6 +53,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	providerName := flags.String("provider", "echo", "built-in provider or named connection")
 	model := flags.String("model", "", "model for the selected provider")
 	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
+	hostedWeb := flags.Bool("hosted-web-search", false, "allow hosted search on supported OpenAI models when both web permissions allow")
 	mode := flags.String("mode", string(agent.Plan), "mode for a new session: plan or build")
 	permissions := make(permissions)
 	flags.Func("permission", "override a tool policy: TOOL=allow, TOOL=ask, or TOOL=deny", permissions.set)
@@ -131,6 +132,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 			_, err := fmt.Fprintf(stderr, "gamma: %s: %s\n", terminalText(event.Permission.Tool), terminalText(event.Permission.Reason))
 			return err
 		}
+		if event.HostedWeb != nil {
+			return printHostedWeb(stdout, event.HostedWeb)
+		}
 		return nil
 	}
 	if *save {
@@ -141,7 +145,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		}
 		defer branch.writer.Close()
 	}
-	opts := agent.Options{Workdir: workdir, Mode: current.Mode, Web: web, Permissions: permissions}
+	opts := agent.Options{Workdir: workdir, Mode: current.Mode, Web: web, Permissions: permissions, HostedWebSearch: *hostedWeb}
 	if branch.writer != nil {
 		opts.Workdir = branch.meta.Workdir
 		return branch.run(ctx, current, opts, req, provider, emit, stderr, *save)

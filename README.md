@@ -50,6 +50,8 @@ Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or 
 
 In Plan, `web_search` sends its query to Mwmbl and `web_fetch` reads a public URL directly. Neither requires a key. With `--web-backend deepseek`, the standalone DeepSeek APIs receive the query or URL instead. This requires `DEEPSEEK_API_KEY`, and successful requests can incur charges. The selection applies to the current launch.
 
+`--hosted-web-search` is a separate, potentially billable option for `--provider openai` with `gpt-6.2-astra` or `gpt-5.4`. The model can search, open pages, and search within pages on the provider. Gamma omits the hosted tool if either `web_search` or `web_fetch` is set to `ask` or `deny`. The terminal and JSON stream report provider activity and links separately from standalone tool calls. The option is off by default and does not change the standalone web backend.
+
 ### Named Chat Completions connections
 
 Define connections in `gamma/connections.json` under `$XDG_CONFIG_HOME` (or the OS user configuration directory when unset). Gamma does not discover connections in project files. For example:
