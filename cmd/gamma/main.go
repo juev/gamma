@@ -42,6 +42,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	repo := flags.String("repo", ".", "Git working directory")
 	providerName := flags.String("provider", "echo", "provider: echo, git-demo, or openai")
 	model := flags.String("model", "", "model for the OpenAI provider")
+	webBackend := flags.String("web-backend", "default", "web backend: default or deepseek")
 	save := flags.Bool("save", false, "save this turn to a new session")
 	resume := flags.String("resume", "", "continue a saved session by ID")
 	branchID := flags.String("branch", "", "select a saved branch when resuming")
@@ -70,6 +71,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 	}
 	if *branchID != "" && *resume == "" {
 		return errors.New("--branch requires --resume")
+	}
+	web, err := selectWeb(*webBackend)
+	if err != nil {
+		return err
 	}
 
 	req := agent.Request{Prompt: flags.Arg(0)}
@@ -118,12 +123,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, provider 
 		}
 		defer branch.writer.Close()
 	}
-	opts := agent.Options{Workdir: workdir, Mode: current.Mode}
+	opts := agent.Options{Workdir: workdir, Mode: current.Mode, Web: web}
 	if branch.writer != nil {
 		opts.Workdir = branch.meta.Workdir
 		return branch.run(ctx, current, opts, req, provider, emit, stderr, *save)
 	}
 	return agent.Run(ctx, opts, req, provider, emit)
+}
+
+func selectWeb(name string) (agent.WebOptions, error) {
+	switch name {
+	case "default":
+		return agent.WebOptions{}, nil
+	case "deepseek":
+		key := strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY"))
+		if key == "" {
+			return agent.WebOptions{}, errors.New("--web-backend deepseek requires DEEPSEEK_API_KEY")
+		}
+		return agent.WebOptions{DeepSeekKey: key}, nil
+	default:
+		return agent.WebOptions{}, fmt.Errorf("unknown web backend %q", name)
+	}
 }
 
 func selectProvider(name, model string) (agent.Provider, error) {
