@@ -21,7 +21,7 @@ func main() {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		interrupts := make(chan os.Signal, 1)
 		signal.Notify(interrupts, os.Interrupt)
-		err = runInteractive(context.Background(), args, os.Stdin, os.Stdout, os.Stderr, interrupts, selectProvider)
+		err = runInteractive(context.Background(), args, os.Stdin, os.Stdout, os.Stderr, interrupts, selectProvider, selectWeb)
 		signal.Stop(interrupts)
 	} else {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

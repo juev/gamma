@@ -27,7 +27,7 @@ func TestInteractiveSwitchesModeInTheSameBranch(t *testing.T) {
 		}), nil
 	}
 	if err := runInteractive(t.Context(), []string{"--repo", repo}, strings.NewReader("Inspect\n/build\nReview the plan\n/quit\n"),
-		&out, &stderr, nil, connect); err != nil {
+		&out, &stderr, nil, connect, selectWeb); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "plan>") || !strings.Contains(out.String(), "build>") ||
@@ -38,7 +38,7 @@ func TestInteractiveSwitchesModeInTheSameBranch(t *testing.T) {
 	out.Reset()
 	stderr.Reset()
 	if err := runInteractive(t.Context(), []string{"--resume", id}, strings.NewReader("/plan\n/quit\n"),
-		&out, &stderr, nil, connect); err != nil {
+		&out, &stderr, nil, connect, selectWeb); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "user: Inspect") || !strings.Contains(out.String(), "user: Review the plan") ||
@@ -64,7 +64,7 @@ func TestInteractiveResumesHeadlessSession(t *testing.T) {
 	id := announcedSession(t, stderr.String())
 	stderr.Reset()
 	if err := runInteractive(t.Context(), []string{"--resume", id}, strings.NewReader("Follow up\n/quit\n"),
-		&out, &stderr, nil, selectProvider); err != nil {
+		&out, &stderr, nil, selectProvider, selectWeb); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "user: Headless turn") || !strings.Contains(out.String(), "plan> Follow up") {
@@ -99,7 +99,7 @@ func TestInteractiveCancelsTurnAndAcceptsAnotherPrompt(t *testing.T) {
 		case <-ctx.Done():
 		}
 	}()
-	if err := runInteractive(ctx, nil, strings.NewReader("Wait\nContinue\n/quit\n"), &out, &stderr, interrupts, connect); err != nil {
+	if err := runInteractive(ctx, nil, strings.NewReader("Wait\nContinue\n/quit\n"), &out, &stderr, interrupts, connect, selectWeb); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "plan> partial") || !strings.Contains(out.String(), "plan> Continue") ||

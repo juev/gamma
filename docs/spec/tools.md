@@ -30,4 +30,5 @@ Source: agreed decisions on Plan/Build, approvals, and container execution.
 
 - **T1–T4.** In Plan, find a commit through `git_blame` and `git_show`, read a documentation URL, and write a plan in the conversation. `shell` and edits are rejected. After an explicit switch to Build, the agent can propose a test.
 - **T5–T7.** Exercise `allow`, `deny`, and `ask` for the same command across clients. Headless `ask` without an approval channel does not execute. Changes to tool arguments cannot reuse approval for the original action.
+- `TestM3PlanToBuild` drives the interactive workflow using a temporary Git repository, a scripted model, and a loopback web fixture. `TestBuildCommandPermissionsAcrossClients` checks the same command in both clients. Run `GAMMA_LIVE_WEB=1 go test -run '^TestLiveWebWithoutKey$' -count=1 -v ./internal/agent` separately to verify that public search can still find and fetch official documentation without a key.
 - **T8–T9.** Verify that a container launch preserves sessions on a persistent volume and that the environment rejects writes to a read-only project mount.

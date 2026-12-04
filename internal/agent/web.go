@@ -30,6 +30,7 @@ const (
 // The zero value uses Mwmbl search and direct page fetch without credentials.
 type WebOptions struct {
 	DeepSeekKey string
+	Transport   http.RoundTripper // Optional transport for a controlled runtime.
 }
 
 type webBackend struct {
@@ -52,10 +53,16 @@ var publicWebClient = &http.Client{
 }
 
 func newWebTools(opts WebOptions) []tool {
-	web := webBackend{client: publicWebClient, searchURL: mwmblSearchURL}
+	client := publicWebClient
+	if opts.Transport != nil {
+		configured := *client
+		configured.Transport = opts.Transport
+		client = &configured
+	}
+	web := webBackend{client: client, searchURL: mwmblSearchURL}
 	if opts.DeepSeekKey != "" {
 		web = webBackend{
-			client: publicWebClient, searchURL: deepSeekSearchURL, fetchURL: deepSeekFetchURL, key: opts.DeepSeekKey,
+			client: client, searchURL: deepSeekSearchURL, fetchURL: deepSeekFetchURL, key: opts.DeepSeekKey,
 		}
 	}
 	return web.tools()

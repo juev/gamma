@@ -58,7 +58,7 @@ func TestBuildCommandPermissionsAcrossClients(t *testing.T) {
 				if tc.mode == "build" {
 					input = "/build\n" + input
 				}
-				if err := runInteractive(t.Context(), args, strings.NewReader(input), &out, &diagnostics, nil, connect); err != nil {
+				if err := runInteractive(t.Context(), args, strings.NewReader(input), &out, &diagnostics, nil, connect, selectWeb); err != nil {
 					t.Fatal(err)
 				}
 				previewed := strings.Contains(out.String(), "/bin/sh -c \""+command+"\"")
@@ -118,7 +118,7 @@ func TestInteractiveEditShowsExactDiffAndRejectsAnOutdatedApproval(t *testing.T)
 					write(t, path, "new contents\n")
 				}
 			}}
-			if err := runInteractive(t.Context(), []string{"--repo", dir}, input, writer, &diagnostics, nil, connect); err != nil {
+			if err := runInteractive(t.Context(), []string{"--repo", dir}, input, writer, &diagnostics, nil, connect, selectWeb); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(out.String(), "--- a/answer.txt\n+++ b/answer.txt\n@@ -2,1 +2,1 @@\n-two\n+three\n") {
