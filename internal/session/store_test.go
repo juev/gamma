@@ -72,8 +72,8 @@ func TestInvalidIDsCannotAddressFilesOutsideStore(t *testing.T) {
 		if _, err := store.Load(id); !errors.Is(err, errInvalidID) {
 			t.Errorf("Load(%q) = %v", id, err)
 		}
-		if _, err := store.CreateBranch(id); !errors.Is(err, errInvalidID) {
-			t.Errorf("CreateBranch(%q) = %v", id, err)
+		if _, err := store.Fork(id, meta.InitialBranchID, 1); !errors.Is(err, errInvalidID) {
+			t.Errorf("Fork(%q) = %v", id, err)
 		}
 		if _, err := store.Read(id, meta.InitialBranchID); !errors.Is(err, errInvalidID) {
 			t.Errorf("Read(%q) = %v", id, err)

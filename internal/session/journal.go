@@ -48,7 +48,7 @@ func (s Store) OpenWriter(sessionID, branchID string) (*Writer, error) {
 		_ = file.Close()
 		return nil, err
 	}
-	lastID, end, err := readJournal(file, info.Size(), nil)
+	lastID, end, err := readJournal(file, info.Size(), 0, nil)
 	if err == nil && end != info.Size() {
 		err = file.Truncate(end)
 	}
@@ -60,6 +60,13 @@ func (s Store) OpenWriter(sessionID, branchID string) (*Writer, error) {
 }
 
 func (w *Writer) Append(kind string, data any) (uint64, error) {
+	if kind == forkEntryKind {
+		return 0, errors.New("fork records are written only when creating a branch")
+	}
+	return w.append(kind, data)
+}
+
+func (w *Writer) append(kind string, data any) (uint64, error) {
 	if w.failed != nil {
 		return 0, w.failed
 	}
@@ -93,6 +100,10 @@ func (w *Writer) Close() error {
 
 // Read takes a snapshot of the complete records visible when the journal is opened.
 func (s Store) Read(sessionID, branchID string) ([]Entry, error) {
+	return s.readThrough(sessionID, branchID, 0)
+}
+
+func (s Store) readThrough(sessionID, branchID string, through uint64) ([]Entry, error) {
 	path, err := s.journalPath(sessionID, branchID)
 	if err != nil {
 		return nil, err
@@ -107,16 +118,19 @@ func (s Store) Read(sessionID, branchID string) ([]Entry, error) {
 		return nil, err
 	}
 	var entries []Entry
-	_, _, err = readJournal(file, info.Size(), func(entry Entry) {
+	lastID, _, err := readJournal(file, info.Size(), through, func(entry Entry) {
 		entries = append(entries, entry)
 	})
 	if err != nil {
 		return nil, err
 	}
+	if through != 0 && lastID != through {
+		return nil, fmt.Errorf("branch %s has no complete entry %d", branchID, through)
+	}
 	return entries, nil
 }
 
-func readJournal(file *os.File, size int64, visit func(Entry)) (lastID uint64, end int64, err error) {
+func readJournal(file *os.File, size int64, through uint64, visit func(Entry)) (lastID uint64, end int64, err error) {
 	reader := bufio.NewReader(io.NewSectionReader(file, 0, size))
 	for {
 		line, err := reader.ReadBytes('\n')
@@ -138,6 +152,9 @@ func readJournal(file *os.File, size int64, visit func(Entry)) (lastID uint64, e
 		end += int64(len(line))
 		if visit != nil {
 			visit(entry)
+		}
+		if lastID == through {
+			return lastID, end, nil
 		}
 	}
 }
