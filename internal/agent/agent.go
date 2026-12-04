@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 )
 
 type Request struct {
 	Prompt   string
 	Previous []Message
 	History  []Event
+	Tools    []ToolSpec
 }
 
 type Message struct {
@@ -18,10 +22,11 @@ type Message struct {
 }
 
 type Event struct {
-	Type   string      `json:"type"`
-	Text   string      `json:"text,omitempty"`
-	Call   *ToolCall   `json:"call,omitempty"`
-	Result *ToolResult `json:"result,omitempty"`
+	Type       string              `json:"type"`
+	Text       string              `json:"text,omitempty"`
+	Call       *ToolCall           `json:"call,omitempty"`
+	Result     *ToolResult         `json:"result,omitempty"`
+	Permission *PermissionDecision `json:"permission,omitempty"`
 }
 
 type ToolCall struct {
@@ -41,31 +46,60 @@ type Provider interface {
 	Stream(context.Context, Request, func(Event) error) error
 }
 
-func Run(ctx context.Context, repo string, req Request, provider Provider, emit func(Event) error) error {
+func Run(ctx context.Context, opts Options, req Request, provider Provider, emit func(Event) error) error {
+	return run(ctx, opts, builtins, req, provider, emit)
+}
+
+func run(ctx context.Context, opts Options, tools []tool, req Request, provider Provider, emit func(Event) error) error {
+	if opts.Mode == "" {
+		opts.Mode = Plan
+	}
+	if opts.Mode != Plan && opts.Mode != Build {
+		return fmt.Errorf("unknown mode %q", opts.Mode)
+	}
+	opts.Scope = maps.Clone(opts.Scope)
+	opts.Permissions = maps.Clone(opts.Permissions)
+	var specs []ToolSpec
+	catalog := make(map[string]tool, len(tools))
+	for _, t := range tools {
+		catalog[t.spec.Name] = t
+		if opts.available(t) != "" {
+			continue
+		}
+		if rule := opts.permission(t); rule == Allow || rule == Ask {
+			specs = append(specs, t.spec)
+		}
+	}
 	ids := make(map[string]bool)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var calls []*ToolCall
-		err := provider.Stream(ctx, req, func(event Event) error {
+		var calls []ToolCall
+		step := req
+		step.Tools = slices.Clone(specs)
+		err := provider.Stream(ctx, step, func(event Event) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			switch event.Type {
 			case "text":
+				event = Event{Type: "text", Text: event.Text}
+				req.History = append(req.History, event)
+				return emit(event)
 			case "tool_call_start":
 				call := event.Call
 				if call == nil || call.ID == "" || ids[call.ID] {
 					return errors.New("provider emitted a missing or duplicate tool call ID")
 				}
 				ids[call.ID] = true
-				calls = append(calls, call)
+				calls = append(calls, cloneCall(*call))
+				snapshot := cloneCall(*call)
+				req.History = append(req.History, Event{Type: event.Type, Call: &snapshot})
+				return nil
 			default:
 				return errors.New("provider emitted an unsupported event type")
 			}
-			req.History = append(req.History, event)
-			return emit(event)
 		})
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -77,7 +111,10 @@ func Run(ctx context.Context, repo string, req Request, provider Provider, emit 
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			result := executeTool(ctx, repo, call)
+			result, err := execute(ctx, opts, catalog[call.Name], call, emit)
+			if err != nil {
+				return err
+			}
 			event := Event{Type: "tool_call_result", Result: &result}
 			req.History = append(req.History, event)
 			if err := emit(event); err != nil {
@@ -85,4 +122,47 @@ func Run(ctx context.Context, repo string, req Request, provider Provider, emit 
 			}
 		}
 	}
+}
+
+func cloneCall(call ToolCall) ToolCall {
+	if call.Args != nil {
+		args := make(map[string]json.RawMessage, len(call.Args))
+		for name, value := range call.Args {
+			args[name] = slices.Clone(value)
+		}
+		call.Args = args
+	}
+	return call
+}
+
+func execute(ctx context.Context, opts Options, t tool, call ToolCall, emit func(Event) error) (ToolResult, error) {
+	decision := opts.decide(ctx, t, call)
+	allowed := decision.Allowed
+	result := ToolResult{ID: call.ID, Error: decision.Reason}
+	if err := emit(Event{Type: "permission_decision", Permission: &decision}); err != nil {
+		return result, err
+	}
+	if !allowed {
+		return result, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	start := cloneCall(call)
+	if err := emit(Event{Type: "tool_call_start", Call: &start}); err != nil {
+		return result, err
+	}
+	output, err := "", ctx.Err()
+	if err == nil {
+		output, err = t.run(ctx, opts.Workdir, call)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		result.Error = err.Error()
+	} else {
+		result.Output = output
+	}
+	return result, nil
 }

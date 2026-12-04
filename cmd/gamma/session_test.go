@@ -120,6 +120,44 @@ func TestResumeIncludesSavedMessagesInOpenAIRequest(t *testing.T) {
 	}
 }
 
+func TestResumeDoesNotReportRefusedToolsAsInterrupted(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	var stderr bytes.Buffer
+	provider := providerFunc(func(_ context.Context, req agent.Request, emit func(agent.Event) error) error {
+		if len(req.History) == 0 {
+			return emit(agent.Event{Type: "tool_call_start", Call: &agent.ToolCall{ID: "refused", Name: "shell"}})
+		}
+		return nil
+	})
+	if err := run(t.Context(), []string{"run", "--save", "Inspect"}, io.Discard, &stderr, provider); err != nil {
+		t.Fatal(err)
+	}
+	id := announcedSession(t, stderr.String())
+	var history bytes.Buffer
+	if err := run(t.Context(), []string{"session", "history", id}, &history, io.Discard, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(history.String(), `"kind":"permission_decision"`) ||
+		!strings.Contains(history.String(), `"kind":"tool_call_result"`) ||
+		strings.Contains(history.String(), `"kind":"tool_call_start"`) {
+		t.Fatalf("unexpected journal: %s", &history)
+	}
+	stderr.Reset()
+	resume := providerFunc(func(_ context.Context, req agent.Request, _ func(agent.Event) error) error {
+		want := []agent.Message{
+			{Role: "user", Content: "Inspect"},
+			{Role: "assistant", Content: "Tool shell returned:\nError: unknown tool: shell"},
+		}
+		if !reflect.DeepEqual(req.Previous, want) {
+			t.Fatalf("restored context = %+v, want %+v", req.Previous, want)
+		}
+		return nil
+	})
+	if err := run(t.Context(), []string{"run", "--resume", id, "Continue"}, io.Discard, &stderr, resume); err != nil || stderr.Len() != 0 {
+		t.Fatalf("resume: %v, stderr: %q", err, &stderr)
+	}
+}
+
 const sessionProcess = "GAMMA_TEST_SESSION_PROCESS"
 
 func TestResumeAfterProcessDiesDuringTool(t *testing.T) {
@@ -155,7 +193,7 @@ func TestResumeAfterProcessDiesDuringTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, err := store.Read(id, meta.InitialBranchID)
-	if err != nil || len(entries) != 3 || entries[2].Kind != "tool_call_start" {
+	if err != nil || len(entries) != 4 || entries[2].Kind != "permission_decision" || entries[3].Kind != "tool_call_start" {
 		t.Fatalf("journal lost the interrupted call: %v, %v", entries, err)
 	}
 	output, err = execute("resume", "--resume", id, "Continue")

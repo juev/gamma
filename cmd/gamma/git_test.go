@@ -64,6 +64,7 @@ func TestRunGitStatusContinuesTurnWithoutWritingIndex(t *testing.T) {
 	decoder := json.NewDecoder(&stdout)
 	for _, want := range []agent.Event{
 		{Type: "text", Text: "Checking\n"},
+		{Type: "permission_decision", Permission: &agent.PermissionDecision{ID: "status-1", Tool: "git_status", Rule: agent.Allow, Allowed: true}},
 		{Type: "tool_call_start"},
 		{Type: "tool_call_result"},
 		{Type: "text", Text: "Found changed.txt\n"},
@@ -71,6 +72,9 @@ func TestRunGitStatusContinuesTurnWithoutWritingIndex(t *testing.T) {
 		var event agent.Event
 		if err := decoder.Decode(&event); err != nil || event.Type != want.Type || event.Text != want.Text {
 			t.Fatalf("want %+v, got %+v, err = %v", want, event, err)
+		}
+		if want.Permission != nil && (event.Permission == nil || *event.Permission != *want.Permission) {
+			t.Fatalf("permission decision = %+v, want %+v", event.Permission, want.Permission)
 		}
 		if want.Type == "tool_call_start" && (event.Call == nil || event.Call.ID != "status-1" || event.Call.Name != "git_status" || event.Result != nil) {
 			t.Fatalf("tool start = %+v", event)

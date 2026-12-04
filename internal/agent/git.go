@@ -9,27 +9,6 @@ import (
 	"strings"
 )
 
-func executeTool(ctx context.Context, repo string, call *ToolCall) ToolResult {
-	result := ToolResult{ID: call.ID}
-	switch {
-	case call.Name != "git_status":
-		result.Error = "unknown tool: " + call.Name
-	case len(call.Args) != 0:
-		result.Error = "git_status takes no arguments"
-	default:
-		output, err := gitStatus(ctx, repo)
-		if err != nil && ctx.Err() != nil {
-			err = ctx.Err()
-		}
-		if err != nil {
-			result.Error = err.Error()
-		} else {
-			result.Output = output
-		}
-	}
-	return result
-}
-
 func gitStatus(ctx context.Context, repo string) (string, error) {
 	git := func(args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, "git", args...)
