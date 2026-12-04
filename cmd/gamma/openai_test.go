@@ -123,6 +123,9 @@ func TestOpenAIErrorsDoNotExposeCredentials(t *testing.T) {
 		{"incomplete", "response incomplete", 200, "response.incomplete", `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"` + secret + `"}}}`},
 		{"malformed", "invalid stream event", 200, "response.output_text.delta", secret},
 		{"truncated", "before response.completed", 200, "response.output_text.delta", `{"type":"response.output_text.delta","delta":"partial\n"}`},
+		{"uncommitted call", "before response.completed", 200, "response.output_item.done", `{"type":"response.output_item.done","item":` + callItem + `}`},
+		{"incomplete call", "invalid function call", 200, "response.completed", `{"type":"response.completed","response":{"status":"completed","output":[` + strings.Replace(callItem, `"arguments"`, `"status":"incomplete","arguments"`, 1) + `]}}`},
+		{"duplicate call", "invalid function call", 200, "response.completed", `{"type":"response.completed","response":{"status":"completed","output":[` + callItem + `,` + callItem + `]}}`},
 		{"wrong content type", "expected text/event-stream", 200, "", secret},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,8 +147,8 @@ func TestOpenAIErrorsDoNotExposeCredentials(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			err := run(ctx, []string{"run", "inspect"}, &stdout, &stderr, openai.New(server.URL, "fixture-model", secret))
-			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(fmt.Sprint(err, &stdout, &stderr), secret) {
+			err := run(ctx, []string{"run", "--json", "--repo", t.TempDir(), "inspect"}, &stdout, &stderr, openai.New(server.URL, "fixture-model", secret))
+			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(fmt.Sprint(err, &stdout, &stderr), secret) || strings.Contains(stdout.String(), `"type":"tool_call_start"`) {
 				t.Fatalf("wanted sanitized %q; got %v, stdout = %q, stderr = %q", tc.want, err, stdout.String(), stderr.String())
 			}
 		})

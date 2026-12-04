@@ -32,7 +32,9 @@ To use OpenAI, supply `OPENAI_API_KEY` in the environment and select a Responses
 
 This sends the prompt and any tool result (including file names) to `api.openai.com`. Gamma requests `store: false`; this does not override OpenAI's abuse-monitoring retention settings. The offline providers never use the key. GitHub Actions does not need it.
 
-Run the offline tests with `go test ./...` (installed Git required).
+Press `Ctrl+C` to cancel an active turn. Gamma stops the active HTTP request or Git command and exits with status 130 without starting another model step.
+
+Run `go test ./...` with Git installed. Tests use only temporary repositories and a local HTTP fixture; CI runs them with loopback as the only network interface.
 
 ## License
 

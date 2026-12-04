@@ -189,6 +189,7 @@ func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
 		var item struct {
 			Type      string
 			Name      string
+			Status    string
 			CallID    string `json:"call_id"`
 			Arguments string
 		}
@@ -199,7 +200,9 @@ func emitCalls(output []json.RawMessage, emit func(agent.Event) error) error {
 		case "message", "reasoning":
 		case "function_call":
 			call := agent.ToolCall{ID: item.CallID, Name: item.Name}
-			if call.ID == "" || ids[call.ID] || call.Name == "" || json.Unmarshal([]byte(item.Arguments), &call.Args) != nil || call.Args == nil {
+			if (item.Status != "" && item.Status != "completed") ||
+				call.ID == "" || ids[call.ID] || call.Name == "" ||
+				json.Unmarshal([]byte(item.Arguments), &call.Args) != nil || call.Args == nil {
 				return errors.New("OpenAI: invalid function call")
 			}
 			ids[call.ID] = true

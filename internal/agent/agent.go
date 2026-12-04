@@ -44,6 +44,9 @@ func Run(ctx context.Context, prompt, repo string, provider Provider, emit func(
 		}
 		var calls []*ToolCall
 		err := provider.Stream(ctx, req, func(event Event) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			switch event.Type {
 			case "text":
 			case "tool_call_start":
@@ -59,6 +62,9 @@ func Run(ctx context.Context, prompt, repo string, provider Provider, emit func(
 			req.History = append(req.History, event)
 			return emit(event)
 		})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil || len(calls) == 0 {
 			return err
 		}
